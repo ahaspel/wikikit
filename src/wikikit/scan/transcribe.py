@@ -710,7 +710,9 @@ def small_captions(text: str) -> str:
 
 def _caption_of(lines: list[str]) -> str:
     """A figure's caption lines as one caption: each line's own centring
-    taken off (the float centres its caption), the lines kept apart."""
+    taken off (the float centres its caption), the lines joined: a caption
+    travels with its image, so where it breaks is the display's business,
+    never a `<br />` in the markup."""
     from wikikit.wikitext import template_end
     out = []
     for line in (s.strip() for s in lines):
@@ -718,7 +720,7 @@ def _caption_of(lines: list[str]) -> str:
             line = line[len("{{c|"):-2]
         if line:
             out.append(line)
-    return "<br />".join(out)
+    return " ".join(out)
 
 
 _FILE_LINK = re.compile(r"\[\[(?:File|Image):([^|\]]+)[^\]]*\]\]", re.I)
