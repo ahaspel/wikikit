@@ -97,6 +97,56 @@ def levelled_scan(payload: dict, scan: Image.Image) -> Image.Image:
     return cut.deskew(scan.convert("L"), payload["provenance"]["angle"])
 
 
+#: what opens a reading but not, as such, the page's text: assembly merges a
+#: small run carried on from the strip before, sets a figure's mark and its
+#: caption apart, joins a word broken at the strip's top with its italics
+_STRIP_OPENER = re.compile(r"^(?:\s|¶|\{\{nop\}\}|\{\{smaller\||''"
+                           r"|\[\[FIGURE\]\][^\n]*\n(?:\{\{c\|[^\n]*\n)*)+")
+
+
+def scan_columns(payload: dict) -> tuple[list[list[int]], list[dict]]:
+    """The page's scan as one column, top to bottom, and where its readings
+    begin in it: for a desk that stacks the scan, so a proofreader reads it
+    down as they read the text, never across, and scrolls it with the text.
+
+    Regions: boxes on the levelled scan — what spans the page above its
+    columns (the running head), each column whole (the union of its items),
+    what spans it below.  Anchors: each text strip's opening words as they
+    stand in the page's text (found in order, as the desk finds flags: by
+    words, so they hold while the proofreader edits), its region, and its
+    top within the region.  A strip whose opening is not found (assembly
+    rewrote it) has none; the desk interpolates across it."""
+    items = supplied.items_of(payload)
+    cols: dict[int, list[int]] = {}
+    for it in items:
+        if it.column > 0:
+            b = cols.setdefault(it.column, list(it.box))
+            cols[it.column] = [min(b[0], it.box[0]), min(b[1], it.box[1]),
+                               max(b[2], it.box[2]), max(b[3], it.box[3])]
+    top = min((b[1] for b in cols.values()), default=0)
+    spans = sorted((list(it.box) for it in items if it.column == 0), key=lambda b: b[1])
+    above = [b for b in spans if b[1] < top]
+    regions = above + [cols[c] for c in sorted(cols)] + [b for b in spans if b[1] >= top]
+    region_of = {c: len(above) + i for i, c in enumerate(sorted(cols))}
+
+    _, body, _ = supplied.page_parts(payload["raw_text"])
+    readings = payload["provenance"].get("readings", {})
+    anchors, at = [], 0
+    for it in items:
+        if it.kind != "text" or it.column <= 0 or not readings.get(it.name):
+            continue
+        opening = _STRIP_OPENER.sub("", readings[it.name])
+        for n in (40, 24, 12):
+            words = opening[:n].split("\n")[0]
+            i = body.find(words, at) if len(words) >= 8 else -1
+            if i >= 0:
+                r = region_of[it.column]
+                anchors.append({"text": words, "region": r, "y": it.box[1] - regions[r][1]})
+                at = i + len(words)
+                break
+    return regions, anchors
+
+
 def page_notes(payload: dict) -> list[str]:
     """What the desk tells the proofreader of a page before they read it: the
     columns the model could not read, until the page is edited."""
@@ -175,8 +225,10 @@ def bundle(pages: list[tuple[int, int]], scans: dict[tuple[int, int], Image.Imag
         (out / img).parent.mkdir(parents=True, exist_ok=True)
         level.save(out / img, quality=85, optimize=True)
         head, body, _ = supplied.page_parts(payload["raw_text"])
+        regions, anchors = scan_columns(payload)
         desk_pages.append({"id": pid, "volume": vol, "page": pg,
                            "label": (label or page_label)(vol, pg), "img": img,
+                           "size": list(level.size), "columns": regions, "column_anchors": anchors,
                            "head": head, "text": body,
                            "figures": figure_copies(payload, level, out),
                            # the book's checks, each found in the page's text by its words
