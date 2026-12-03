@@ -109,14 +109,44 @@ EDGE_INK = 0.08
 #: Type is black ink: its darkest pixels are darker than this (grey 18-64
 #: measured, a running head as sparse as WAVE's "WAVE  425" included); a tinted
 #: margin or the next leaf's type showing through is paper a shade darker
-#: (111-140), with none.  BLACK_SHARE is the least share of a band's ink that
+#: (111-140), with none — below black type; faint type's black is its own
+#: (`black_mask`).  BLACK_SHARE is the least share of a band's ink that
 #: is black for the band to be type: type's measured 0.08 and up, paper's 0.00.
 BLACK = INK // 2
 BLACK_SHARE = 0.02
 
 
 def _head_split(dark, top, bottom, black):
-    """The running head is the first line of type; the head ends in the white
+    """Where the running head ends (`_head_line`), or `top` on a page with no
+    separate running head."""
+    found = _head_line(dark, top, bottom, black)
+    return found[2] if found else top
+
+
+#: Runs of inked rows this close are one line: a faint word's thin strokes
+#: fall under the ink floor and part it (vol. 8 p. 6810: "wall", 1 px).  Not
+#: much more: a line of small type can stand 6 px under a page number (vol. 1
+#: p. 57).
+LINE_GAP = 3
+#: A row is inked when this share of its band, above the floor, is ink:
+#: across a page, a running head fills more; over one column, a page number
+#: of two digits fills under 1% (vol. 1 p. 57) and was no line at all.
+HEAD_ROW_INK = 0.01
+COLUMN_ROW_INK = 0.003
+#: A rule is one unbroken stroke across at least this share of its band.
+RULE_SPAN = 0.45
+
+
+def _head_line(dark, top, bottom, black, after=None, row_ink=HEAD_ROW_INK, wide=0):
+    """(first row, last row of its type, split, last row of the rules under
+    it) of the running head, in page rows; None on a page with no separate
+    running head.  `after`: a row the head is known
+    to lie below — lines ending above it are passed over, and none is judged
+    paper (a column whose head is printed fainter than any tint).  `wide`:
+    how many times its height the head's ink must be wide (a speck of dust
+    is no head).
+
+    The running head is the first line of type; the head ends in the white
     after it — after a rule printed under it, which goes with the head.
 
     Not "the largest gap near the top": under a running head set close to its
@@ -134,11 +164,25 @@ def _head_split(dark, top, bottom, black):
     ink_rows = body.sum(axis=1)
     window = np.lib.stride_tricks.sliding_window_view(np.pad(ink, FLOOR_REACH, mode="edge"),
                                                       2 * FLOOR_REACH + 1)
-    lines = [(s, e) for s, e in runs(ink > window.min(axis=1) + 0.01) if e - s >= 6]
+    joined: list[list[int]] = []
+    for s, e in runs(ink > window.min(axis=1) + row_ink):
+        if joined and s - joined[-1][1] <= LINE_GAP:
+            joined[-1][1] = e
+        else:
+            joined.append([s, e])
+    lines = [(s, e) for s, e in joined if e - s >= 6]
 
-    def rule(line):                                # whole, dashed or broken: thinner than type
+    def rule(line):                                # thinner than type, and one stroke across
+        # Thin alone is no rule: small type measures 11-14 px above the
+        # floor, and taken for rules under the head, the first lines of a
+        # column went into it (vol. 8 p. 6514); so did a figure's top edge
+        # beside the head (p. 6810).  A rule is one stroke; type is broken
+        # between its letters.
         s, e = line
-        return e - s <= RULE_HEIGHT
+        if e - s > RULE_HEIGHT:
+            return False
+        stroke = max((x1 - x0 for r in range(s, e) for x0, x1 in runs(body[r])), default=0)
+        return stroke >= RULE_SPAN * body.shape[1]
 
     def edge(line):                                # at the image's very top: the scan's edge
         s, e = line
@@ -147,18 +191,142 @@ def _head_split(dark, top, bottom, black):
         # just below it, only a faint band is.
         return top + s < dark.shape[0] * SCAN_EDGE and (top + s == 0 or ink[s:e].max() < EDGE_INK)
 
+    def broad(line):                               # a word, not a speck
+        s, e = line
+        return not wide or int(body[s:e].any(axis=0).sum()) >= wide * (e - s)
+
     def paper(line):                               # a shade, not ink: tint, show-through
         s, e = line
         return black_rows[s:e].sum() < BLACK_SHARE * max(1, ink_rows[s:e].sum())
 
-    lines = [ln for ln in lines if not paper(ln)]
-    first = next((k for k, ln in enumerate(lines) if not (rule(ln) or edge(ln))), None)
+    # Paper is judged above the head only — a tint, the next leaf showing
+    # through, before the first line of type.  Below the head any ink starts
+    # the next line: type printed faint has as little black as a tint (vol. 8
+    # p. 6288, column 1: 0.00-0.02), and passed over as paper it went into
+    # the head.
+    if after is None:
+        head_at = next((k for k, ln in enumerate(lines)
+                        if broad(ln) and not (rule(ln) or edge(ln) or paper(ln))), None)
+    else:
+        head_at = next((k for k, ln in enumerate(lines)
+                        if top + ln[1] > after and broad(ln)
+                        and not (rule(ln) or edge(ln))), None)
+    lines = [ln for k, ln in enumerate(lines) if head_at is None or k >= head_at]
+    first = 0 if head_at is not None else None
     if first is None or first + 1 >= len(lines):
-        return top
-    e0, n = lines[first][1], first + 1
+        return None
+    s_head, e_type = lines[first]
+    e0, n = e_type, first + 1
     while n + 1 < len(lines) and rule(lines[n]):                 # the rules under the head
         e0, n = lines[n][1], n + 1
-    return top + (e0 + lines[n][0]) // 2
+    nxt = lines[n][0]
+    # a rule too thin to be a line (under 6 px) is the head's all the same
+    e_rules = max([e for s, e in joined if e0 <= s < nxt and rule((s, e))], default=e0)
+    return top + s_head, top + e_type, top + (e0 + nxt) // 2, top + e_rules
+
+
+#: A column's first line is its piece of the running head when it starts
+#: within this many heights of the highest column's piece: a page curled at
+#: the top lowers one side by about one (vol. 8 p. 6288: 34 px for a 31 px
+#: head); a column's first line of type stands a head and a gap below.
+HEAD_CURL = 1.5
+#: A column's piece of the running head is a word or a number: its ink at
+#: least this many times as wide as it is tall (a speck of dust is not).  Not
+#: a share of the page's line pitch: measured on a page of EB1911 vol. 24, the
+#: pitch came out five lines (162 px) and the head itself fell short.
+HEAD_WIDE = 1.5
+
+
+def _column_heads(ink, black, top, bottom, split, cols) -> list[int]:
+    """Where the running head ends over each column: after the column's OWN
+    piece of it — its headword, the page number — measured on the column
+    alone, its type as `type_mask` finds it (a column printed fainter than
+    `INK` shows no line at all).  One split across the page is a straight
+    line, and a page is not always flat: curled at the top, its running head
+    on one side stands as low as the first line of type on the other, and no
+    straight line parts them (Century vol. 8 p. 6514); a figure at a column's
+    head fills the rows beside the running head, and the page's split passed
+    below the first lines of the columns beside it (p. 6810).
+
+    Measured across the whole page, a head of one bold headword and two
+    faint ones (p. 6514) was too thin a band of ink to be more than a rule,
+    and the page's first line of type was taken for the head.
+
+    A column's first line is its piece of the running head when it starts
+    within `HEAD_CURL` heights of the highest piece; one starting below that
+    is type — the column has no piece, and its type begins there.  A column
+    whose piece is printed too faint to be told from a tint (p. 6810:
+    "wall", no pixel black) is measured again below the other columns' head,
+    where no tint lies.  `split`, the page's, where no column finds a head."""
+    pitch = _line_height(ink, split, bottom, cols[0][0], cols[-1][1])
+
+    def ran_on(own):                             # no running head is two lines tall
+        return own[1] - own[0] > 2 * pitch
+
+    def measure(a, b, **kw):
+        # Measured at both thresholds, the piece that starts highest: a
+        # column's thin page number shows only at the column's low one (vol. 1
+        # p. 57); at that one, a shaded margin joins the head and passes for
+        # paper (vol. 8 p. 6724: "lunule…" taken for the head), and the shade
+        # toward a binding puts ink in every row and runs the head on down the
+        # column (vol. 9 p. 1020: 103 to 3019) — as the page is measured,
+        # neither.  A piece that runs on only if both do.
+        # A speck is no piece of it: over one column, dust above the head
+        # passed for one (EB1911 vol. 26 p. 589).  Measured again below the
+        # others' head (`after`), where no dust above it lies, a piece printed
+        # faint shows as scattered strokes, narrower than a word (vol. 8
+        # p. 6810: "wall"), and is taken as it is.
+        both = [o for o in (_head_line(ink[:, a:b], top, bottom, black[:, a:b], row_ink=r,
+                                       wide=0 if "after" in kw else HEAD_WIDE, **kw)
+                            for r in (COLUMN_ROW_INK, HEAD_ROW_INK)) if o]
+        kept = [o for o in both if not ran_on(o)] or both
+        return min(kept, key=lambda o: o[0]) if kept else None
+
+    owns = [measure(a, b) for a, b in cols]
+    found = [o for o in owns if o and not ran_on(o)] or [o for o in owns if o]
+    if not found:
+        return [split] * len(cols)
+    s0 = min(found)[0]
+    # the head's height, as the columns' pieces measure it — the median: one
+    # piece printed faint shows only its upper strokes as ink, and one run
+    # into the faint lines under it measures them too (vol. 8 p. 6810,
+    # column 1), which let column 2's first line pass for its piece — and no
+    # more than a line of the page's type
+    # — the tallest piece, as a faint one measures short (p. 6840: a page
+    # number's 10 px of a 28 px head), but no more than twice the median
+    # nor a line of the page's type
+    heights = [e - s for s, e, *_ in found]
+    tall = int(min(max(heights), 2 * np.median(heights), pitch))
+    reach = HEAD_CURL * tall
+    # A piece of the running head begins before the highest piece ends (a
+    # curl lowers it a little more); the first line of type, a gap below.
+    # Within `reach` of the highest piece's top alone, a column whose own
+    # piece went unseen had its first two lines taken for it (vol. 8 p. 6253,
+    # 36 px under the others' heads: the binding's shade beside "testimony")
+    ends = min(e for _, e, *_ in found) + tall // 2
+
+    def piece(own):
+        return own and own[0] < min(s0 + reach, ends)
+
+    out = []
+    for (a, b), own in zip(cols, owns):
+        if not piece(own):
+            own = measure(a, b, after=s0 - reach)
+        if piece(own):
+            # in the white under its piece of the head (and its rules), never
+            # further than half a head below it: type fainter than its head
+            # may show no line until far below, and halfway there was halfway
+            # into the type (vol. 8 p. 6298, column 1: 67 px down, two lines).
+            # Measured from the piece's top by the head's height, not from its
+            # own last row: a page number printed faint showed its top half,
+            # and the cut went through it (vol. 1 p. 212).
+            s, e, mid, ruled = own
+            if e - s > 2 * tall:                 # ran on all the same: a head's height
+                e = ruled = s + tall
+            out.append(min(mid, max(e + (e - s) // 2, s + tall + tall // 2, ruled + 2)))
+        else:                                    # no piece of the head: type from its first line
+            out.append(min(split, own[0]) if own else split)
+    return out
 
 
 def _ink_across(dark, top, bottom, left, right):
@@ -657,7 +825,7 @@ def _frame(grey):
     dark = grey < INK
     top, bottom = _body_rows(dark)
     cols_any = np.where(dark[top:bottom].sum(axis=0) > (bottom - top) * 0.002)[0]
-    return (top, _head_split(dark, top, bottom, grey < BLACK), bottom,
+    return (top, _head_split(dark, top, bottom, black_mask(grey)), bottom,
             int(cols_any.min()), int(cols_any.max()) + 1)
 
 
@@ -833,6 +1001,27 @@ FAINT_TYPE = 130
 FAINT_SHARE = 0.4
 
 
+#: `_type_near` measures in bands of this many pixels across.
+TYPE_BAND = 16
+
+
+def _type_near(grey, rows=slice(None)) -> tuple[np.ndarray, np.ndarray]:
+    """Band by band across the page (`TYPE_BAND` px each): the darkest type
+    within `TYPE_REACH`, and the band's paper — measured on `rows`."""
+    rows = grey[rows][::2]
+    bands = [rows[:, x:x + TYPE_BAND] for x in range(0, grey.shape[1], TYPE_BAND)]
+    darkest = np.array([np.percentile(b, 1) for b in bands])
+    paper = np.array([np.percentile(b, 90) for b in bands])
+    reach = TYPE_REACH // TYPE_BAND
+    near = np.array([darkest[max(0, i - reach):i + reach + 1].min() for i in range(len(bands))])
+    return near, paper
+
+
+def _across(thr, width) -> np.ndarray:
+    """A threshold per band, as one per pixel column, ready to compare a page to."""
+    return np.repeat(thr, TYPE_BAND)[:width][None, :]
+
+
 def type_mask(grey) -> np.ndarray:
     """The type, wherever it is printed or scanned faint: where the darkest
     type near a point across the page is lighter than `FAINT_TYPE`, a pixel is
@@ -842,17 +1031,36 @@ def type_mask(grey) -> np.ndarray:
     and its faint half for a gutter (Century vol. 8 p. 6620: column 1 cut in
     two, 59 pages so, 2026-12-02).  For finding the gutters; everything else
     measures `grey < INK`."""
-    h, w = grey.shape
-    rows = grey[::2]
-    step = 16
-    bands = [rows[:, x:x + step] for x in range(0, w, step)]
-    darkest = np.array([np.percentile(b, 1) for b in bands])
-    paper = np.array([np.percentile(b, 90) for b in bands])
-    reach = TYPE_REACH // step
-    near = np.array([darkest[max(0, i - reach):i + reach + 1].min() for i in range(len(bands))])
+    near, paper = _type_near(grey)
     faint = near + FAINT_SHARE * (paper - near)
     thr = np.where(near > FAINT_TYPE, np.maximum(INK, np.minimum(faint, paper - PAPER_MARGIN)), INK)
-    return grey < np.repeat(thr, step)[:w][None, :]
+    return grey < _across(thr, grey.shape[1])
+
+
+#: `black_mask`: type's black is at most this much lighter than the darkest
+#: type near it
+BLACK_LIFT = 30
+
+
+#: The rows under the top of the text block whose type sets the black of its
+#: running head: a scan fades toward its top, and the type a page's height
+#: away is no measure of its head (vol. 8 p. 6514: the page number, grey
+#: ~120, taken for paper against the darker type below)
+HEAD_REACH = 600
+
+
+def black_mask(grey, rows=slice(None)) -> np.ndarray:
+    """Black ink, as the type near it is printed: darker than `BLACK`, or than
+    the darkest type within `TYPE_REACH` lifted by `BLACK_LIFT`, whichever is
+    lighter — never as light as `INK`.  Below type printed black, a tint or
+    show-through (grey 111-140) has none, as before; faint type keeps its own.
+    One `BLACK` for every page took a running head printed faint (its darkest
+    grey 78-94) for paper, and the head for the first body line below it,
+    which was never read (Century vol. 8 p. 6298: five lines in each column,
+    2026-12-03).  `rows`: the rows whose type is measured."""
+    near, _ = _type_near(grey, rows)
+    thr = np.clip(near + BLACK_LIFT, BLACK, INK - 1)
+    return grey < _across(thr, grey.shape[1])
 
 
 def page_columns(level: Image.Image, n_columns: int | None = None) -> list[tuple[int, int]]:
@@ -890,8 +1098,7 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
     grey = np.asarray(deskew(img.convert("L"), angle))
     dark = grey < INK
     top, split, bottom, left, right = _frame(grey)
-    out = Plan(angle, [Item("head", (left, top, right, split), 0, "head")])
-    line = _line_height(dark, split, bottom, left, right)
+    out = Plan(angle, [])
     figures = _distinct(figures)
     # The gutters are where the TYPE parts: measured on the rows no figure
     # holds.  A drawing near or across the gutter fills it, and measured
@@ -909,11 +1116,27 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
         return columns(ink, y0, y1, left, right, n_columns)
 
     whole = columns_of(split, bottom)
+    # The running head ends over each column where the column's own piece of
+    # it does: the body begins at the highest of those, the head at the lowest
+    # (it is read as a running head only, so what it overlaps is read once).
+    black = black_mask(grey, rows=slice(top, top + HEAD_REACH))
+    heads = _column_heads(page_type, black, top, bottom, split, whole)
+    split = min(heads)
+    out.items.append(Item("head", (left, top, right, max(heads)), 0, "head"))
+    line = _line_height(dark, split, bottom, left, right)
     gutters = [a for a, _ in whole[1:]]
     across = _crossing_a_gutter(across, whole)
     spanning = [f for f in figures if spans_columns(f["box"], whole)]
     in_column = [f for f in figures if f not in spanning]
     blocks = _blocks_across(dark, split, bottom, left, right, across, spanning, int(2 * line))
+
+    def head_over(a, b, y0):
+        """Where a column of the first band begins: under its own piece of
+        the running head (the whole page's column its middle falls in)."""
+        if y0 != split:
+            return y0
+        mid = (a + b) / 2
+        return max(y0, next((h for (wa, wb), h in zip(whole, heads) if wa <= mid < wb), y0))
     counts: dict[tuple[int, str], int] = {}
     model_ink: dict[int, list[int]] = {}
 
@@ -934,7 +1157,7 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
             mi = model_ink.setdefault(ci, [0, 0])
             mi[0] += len(mine)
             mi[1] += len(ink_figures(dark, y0, y1, a, b))
-            for kind, box in _column_items(dark, y0, y1, a, b, mine, max_h):
+            for kind, box in _column_items(dark, head_over(a, b, y0), y1, a, b, mine, max_h):
                 add(kind, box, ci)
 
     y = split

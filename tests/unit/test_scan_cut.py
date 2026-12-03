@@ -295,6 +295,40 @@ def test_without_a_rule_the_head_ends_before_the_first_row():
     assert 120 + 2 * LINE <= h.box[3] <= 225
 
 
+def _column_starts(im, n=2):
+    starts = {}
+    for it in plan(im, [], angle=0.0, n_columns=n).items:
+        if it.column > 0 and it.column not in starts:
+            starts[it.column] = it.box[1]
+    return starts
+
+
+def test_a_curled_page_begins_each_column_under_its_own_piece_of_the_head():
+    # the head on the left set as low as the right column's first row (Century
+    # vol. 8 p. 6514): no one line parts them, and the right column's first
+    # row went into the head
+    im = Image.new("L", (W, H), 255)
+    d = ImageDraw.Draw(im)
+    d.rectangle((300, 130, 560, 130 + LINE), fill=0)               # left piece, 20 px low
+    d.rectangle((1200, 110, 1460, 110 + LINE), fill=0)             # right piece
+    for y in range(185, H - 120, 70):                              # (solid rows, spaced as
+        d.rectangle((60, y, 860, y + 30), fill=0)                  # type's ink is, under the
+    for y in range(145, H - 120, 70):                              # binding-shadow share)
+        d.rectangle((940, y, 1740, y + 30), fill=0)                # the right's first: level with the left piece
+    starts = _column_starts(im)
+    assert 130 + LINE <= starts[1] <= 185, starts
+    assert 110 + LINE <= starts[2] <= 145, starts
+
+
+def test_a_speck_above_the_head_is_not_a_column_s_piece_of_it():
+    # dust over one column passed for its piece of the running head, and the
+    # head itself went into the column (EB1911 vol. 26 p. 589)
+    im = head_page()
+    ImageDraw.Draw(im).rectangle((1300, 60, 1308, 68), fill=0)
+    starts = _column_starts(im)
+    assert all(194 <= y <= 225 for y in starts.values()), starts
+
+
 def test_figures_located_twice_are_one_figure():
     # four rings located one by one, each refined to the whole row (EB1911
     # vol 22 p706): one figure, no copy cutting the column into nonsense
