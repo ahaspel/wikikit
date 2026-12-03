@@ -817,12 +817,51 @@ def _crossing(across, spanning, gutter) -> list[str]:
 
 
 
+#: `type_mask`: the band (px) whose darkest type sets the ink across it — wider
+#: than a gutter, so a gutter takes its threshold from the type either side
+TYPE_REACH = 150
+#: … and the least a pixel must fall below its paper to count as ink, so the
+#: grain of a gutter's paper never does
+PAPER_MARGIN = 25
+#: Type whose darkest is darker than this is printed as type should be: its
+#: threshold stays `INK`.  Raised everywhere, the threshold took a page's
+#: show-through in its gutters for ink (vol. 1 pp. 307, 610; vol. 8 p. 6512:
+#: cuts moved into a column, 2026-12-02); only FAINT type is measured
+#: against itself.
+FAINT_TYPE = 130
+#: Faint type's threshold: this far from its darkest toward its paper
+FAINT_SHARE = 0.4
+
+
+def type_mask(grey) -> np.ndarray:
+    """The type, wherever it is printed or scanned faint: where the darkest
+    type near a point across the page is lighter than `FAINT_TYPE`, a pixel is
+    ink when darker than `FAINT_SHARE` of the way from that type to its paper;
+    elsewhere, as everywhere before, `grey < INK`.  One threshold for a page
+    took a column whose type fades from grey 64 to 155 across it for paper,
+    and its faint half for a gutter (Century vol. 8 p. 6620: column 1 cut in
+    two, 59 pages so, 2026-12-02).  For finding the gutters; everything else
+    measures `grey < INK`."""
+    h, w = grey.shape
+    rows = grey[::2]
+    step = 16
+    bands = [rows[:, x:x + step] for x in range(0, w, step)]
+    darkest = np.array([np.percentile(b, 1) for b in bands])
+    paper = np.array([np.percentile(b, 90) for b in bands])
+    reach = TYPE_REACH // step
+    near = np.array([darkest[max(0, i - reach):i + reach + 1].min() for i in range(len(bands))])
+    faint = near + FAINT_SHARE * (paper - near)
+    thr = np.where(near > FAINT_TYPE, np.maximum(INK, np.minimum(faint, paper - PAPER_MARGIN)), INK)
+    return grey < np.repeat(thr, step)[:w][None, :]
+
+
 def page_columns(level: Image.Image, n_columns: int | None = None) -> list[tuple[int, int]]:
     """The column extents of a deskewed page — as many as the book says it
-    prints (`n_columns`), else as the ink shows (`columns`)."""
+    prints (`n_columns`), else as the ink shows (`columns`), the ink taken as
+    `type_mask` takes it."""
     grey = np.asarray(level.convert("L"))
     _, split, bottom, left, right = _frame(grey)
-    return columns(grey < INK, split, bottom, left, right, n_columns)
+    return columns(type_mask(grey), split, bottom, left, right, n_columns)
 
 
 def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
@@ -858,13 +897,15 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
     # holds.  A drawing near or across the gutter fills it, and measured
     # through the drawing the gutter moved into a column (EB1911 vol 24
     # p1052, 127 px: column 2's first letters cut off down the page).
-    type_ink = dark.copy()
+    # The type as `type_mask` takes it, faint or not.
+    page_type = type_mask(grey)
+    type_ink = page_type.copy()
     for f in figures:
         y0, y1 = _figure_span(f)
         type_ink[max(0, y0 - FIGURE_PAD):y1 + FIGURE_PAD] = False
 
     def columns_of(y0, y1):
-        ink = type_ink if type_ink[y0:y1, left:right].any() else dark
+        ink = type_ink if type_ink[y0:y1, left:right].any() else page_type
         return columns(ink, y0, y1, left, right, n_columns)
 
     whole = columns_of(split, bottom)
