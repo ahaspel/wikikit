@@ -7,7 +7,31 @@ second opinion reported."""
 import numpy as np
 from PIL import Image, ImageDraw
 
-from wikikit.scan.cut import INK, plan
+from wikikit.scan.cut import INK, plan, without_text
+
+
+def blank_leaf():
+    """A leaf with nothing printed on it, as scans show one: paper, a binding
+    shadow down one edge, a darkened rim, and specks of dirt."""
+    im = Image.new("L", (W, H), 232)
+    d = ImageDraw.Draw(im)
+    d.rectangle((0, 0, 70, H), fill=90)                       # the binding's shadow
+    d.rectangle((0, 0, W, 50), fill=120)                      # the rim
+    rng = np.random.default_rng(1891)
+    for x, y in rng.integers((200, 200), (W - 200, H - 200), size=(60, 2)):
+        d.ellipse((x, y, x + 4, y + 4), fill=60)              # dirt
+    return im
+
+
+def test_a_leaf_without_text_is_known_and_a_sparse_page_is_not():
+    assert without_text(blank_leaf())
+    assert not without_text(page())
+    # the faintest printed page found: two short lines of a copyright notice
+    notice = blank_leaf()
+    d = ImageDraw.Draw(notice)
+    d.rectangle((700, 1300, 1100, 1322), fill=0)
+    d.rectangle((780, 1340, 1020, 1362), fill=0)
+    assert not without_text(notice)
 
 W, H = 1800, 2600
 COLS = [(60, 600), (630, 1170), (1200, 1740)]

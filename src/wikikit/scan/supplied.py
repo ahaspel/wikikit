@@ -165,7 +165,7 @@ def build_payload(volume: int, page: int, scan: str, level: Image.Image, plan: c
             "scan": scan, "model": MODEL, "transcribed": date.today().isoformat(),
             "fetched_by": fetcher(),
             "angle": plan.angle,
-            "column_width": max(b - a for a, b in cut.page_columns(level)),
+            "column_width": max(b - a for a, b in cut.page_columns(level)) if plan.items else None,
             "items": [{"name": it.name, "kind": it.kind, "column": it.column, "box": list(it.box)}
                       for it in plan.items],
             "readings": readings, "figure_files": files, "figures": figures,
@@ -187,6 +187,11 @@ def build_payload(volume: int, page: int, scan: str, level: Image.Image, plan: c
     }
     if replaces:
         payload["provenance"]["replaces"] = replaces
+    if not plan.items:
+        # a leaf without text (`cut.without_text`): every page cut has its
+        # running head at least.  Wikisource's level 0, nothing read
+        payload["provenance"]["without_text"] = True
+        return reassemble(payload)
     if special:
         payload["provenance"]["special"] = list(special)
     if gutter is not None:
@@ -215,6 +220,9 @@ def reassemble(payload: dict, carried: bool = True, fetched: str | None = None) 
     (`carry_markup`; `carried=False`: the readings alone).  `fetched`: the
     replaced page's text (default: as filed)."""
     p = payload["provenance"]
+    if p.get("without_text"):
+        payload["raw_text"] = framed("", "", "", 0)
+        return payload
     if p.get("page_edited"):
         # proofread as a page: its text is the person's, never re-made from
         # the readings — only its level said again, and the book's rules
@@ -409,8 +417,13 @@ def level(payload: dict) -> int:
 
     A text item read BLANK is text not read, checked or not (`blank`): a
     check of nothing vouches for nothing.  Three pages, a strip each read
-    empty and checked at the desk, entered a fifth short (2026-11-03)."""
+    empty and checked at the desk, entered a fifth short (2026-11-03).
+
+    A leaf with nothing printed on it (`without_text`, `cut.without_text`)
+    is 0, Wikisource's "without text": no proofreading waits on it."""
     p = payload["provenance"]
+    if p.get("without_text"):
+        return 0
     if p.get("page_checked"):
         return 3
     items = [it for it in items_of(payload) if it.kind != "figure"]

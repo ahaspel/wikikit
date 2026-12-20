@@ -175,6 +175,10 @@ def _page_requests(pid: str, ps: dict, scans) -> dict[str, dict]:
     stage needs."""
     reqs: dict[str, dict] = {}
     level = _level(ps, scans)
+    if ps["rough"] is None and cut.without_text(level):
+        # a blank leaf: nothing to locate, cut or read; `_finish` writes it
+        ps.update(rough=[], refined={}, figures=[], items=[], disagreements={}, stage="read")
+        return reqs
     layout = layout_for(ps["volume"], ps["page"])
     # a book reading only pages set in columns asks the gutter look beside
     # the figures' (`figures.gutter`), once

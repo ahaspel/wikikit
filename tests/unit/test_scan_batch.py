@@ -102,6 +102,25 @@ def test_a_reading_for_another_use_is_written_only_where_asked(tmp_path, monkeyp
     assert not supplied.path_for(1, 9).exists() and crops == []
 
 
+def test_a_leaf_without_text_is_written_at_level_0_with_no_call(tmp_path, monkeypatch):
+    (tmp_path / "book.env").write_text("")
+    monkeypatch.chdir(tmp_path)
+    api = FakeAPI()
+    monkeypatch.setattr(batch, "submit", api.submit)
+    monkeypatch.setattr(batch, "batch_status", api.status)
+    monkeypatch.setattr(batch, "collect", api.collect)
+    batch._LEVELS.clear()
+    img = test_scan_cut.blank_leaf()
+    scans = lambda v, p: img
+    batch.add_pages([(1, 907, "scan of leaf 907")], scans)
+    s = batch.advance(scans)
+    assert api.sent == [] and s["pages"] == {"done": 1}
+    page = supplied.read(1, 907)
+    assert supplied.level(page) == 0 and page["provenance"]["without_text"]
+    assert page["raw_text"] == ('<noinclude><pagequality level="0" user="transcriber" /></noinclude>'
+                                "<noinclude><references/></noinclude>")
+
+
 def test_levelled_pages_are_kept_for_the_last_few_only():
     # a 406-page run kept every levelled leaf (~23 MB each) and ran out of memory
     batch._LEVELS.clear()

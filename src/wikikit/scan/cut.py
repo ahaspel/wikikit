@@ -90,6 +90,29 @@ def deskew(img: Image.Image, angle: float) -> Image.Image:
     return img.rotate(angle, resample=Image.BICUBIC, fillcolor=fill)
 
 
+#: A page's interior: its edges (binding shadow, the leaf's darkened rim)
+#: left out, as shares of its width and height on each side.
+INTERIOR_SIDE, INTERIOR_END = 0.08, 0.06
+#: A leaf without text has no row of its interior this share inked.  Measured
+#: on all 1,267 Century scans on disk (2026-12-19): the 7 blank leaves (vol 1
+#: leaves 907-909, vol 8 leaves 4-6, 8) at most 0.62%; the faintest printed
+#: page, two lines of copyright notice (vol 10 leaf 10), 9.20%; a seal alone
+#: (vol 9 leaf 14) 9.22%.  Edges in, the blanks reached 1.5% and the test
+#: missed four of them.
+BLANK_ROW_INK = 0.02
+
+
+def without_text(level: Image.Image) -> bool:
+    """A deskewed leaf with nothing printed on it: no row of its interior
+    `BLANK_ROW_INK` inked.  Wikisource's "without text" (pagequality 0): no
+    call is made for it, and nothing is cut."""
+    dark = np.asarray(level.convert("L")) < INK
+    h, w = dark.shape
+    inner = dark[int(h * INTERIOR_END):int(h * (1 - INTERIOR_END)),
+                 int(w * INTERIOR_SIDE):int(w * (1 - INTERIOR_SIDE))]
+    return bool((inner.sum(axis=1) <= inner.shape[1] * BLANK_ROW_INK).all())
+
+
 def _body_rows(dark):
     per_row = dark.sum(axis=1)
     rows = np.where(per_row > dark.shape[1] * 0.004)[0]

@@ -25,6 +25,8 @@ def cut_page(img: Image.Image, layout: PageLayout = PageLayout()) -> CutPage:
     a book reading only pages set in columns asks the gutter look too."""
     angle = cut.skew_angle(img)
     level = cut.deskew(img, angle)
+    if cut.without_text(level):                      # no call for a blank leaf
+        return CutPage(level, cut.Plan(angle, []), [], [], [])
     figs, across = figures.find(level, cut.page_columns(level, layout.columns))
     gut = figures.gutter(level) if layout.columns_only else []
     p = cut.plan(level, figs, max_h=layout.max_h, angle=0.0, n_columns=layout.columns,
