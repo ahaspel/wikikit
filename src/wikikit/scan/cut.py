@@ -160,14 +160,50 @@ COLUMN_ROW_INK = 0.003
 RULE_SPAN = 0.45
 
 
-def _head_line(dark, top, bottom, black, after=None, row_ink=HEAD_ROW_INK, wide=0):
+#: Ink this close to the image's side, and what runs on from it across gaps
+#: under SIDE_GAP, is the scan's edge: no page prints type against its border
+#: (`edge`, at the top).  Anthon leaf 39: a grey shade in the top corner, from
+#: x 4 to ~100 over the head's rows, passed for ink and black (the faint
+#: thresholds lift it), and taken for column 1's head the head was cut above
+#: the printed one on 7 of 20 leaves (2026-12-21).
+SIDE_EDGE, SIDE_GAP = 8, 16
+#: A run in from the side reaching further than this share of the width has
+#: met the type: the row is type's, left whole.  A shade toward the binding
+#: lying on the first letters of a line, the line's ink went with it and the
+#: head took the line (drawn: a shade 200 px in, over a column from 60);
+#: the scan's edge reaches less (Anthon leaf 39's corner: ~100 px of 2716).
+SIDE_REACH = 0.15
+
+
+def _against_sides(mask, left: bool, right: bool) -> np.ndarray:
+    """The ink in `mask` running in from its left edge (`left`) or its right
+    (`right`): each row's run from within `SIDE_EDGE` of the side, gaps under
+    `SIDE_GAP` bridged — in the rows where it ends within `SIDE_REACH`."""
+    out = np.zeros_like(mask)
+    for side, flip in ((left, False), (right, True)):
+        if not side:
+            continue
+        m = mask[:, ::-1] if flip else mask
+        bridged = np.lib.stride_tricks.sliding_window_view(
+            np.pad(m, ((0, 0), (SIDE_GAP // 2, SIDE_GAP - SIDE_GAP // 2 - 1))), SIDE_GAP, axis=1).any(axis=2)
+        bridged[:, :SIDE_EDGE] = True
+        reach = np.logical_and.accumulate(bridged, axis=1)
+        run = reach & m
+        run[reach.sum(axis=1) > SIDE_REACH * m.shape[1]] = False
+        out |= run[:, ::-1] if flip else run
+    return out
+
+
+def _head_line(dark, top, bottom, black, after=None, row_ink=HEAD_ROW_INK, wide=0,
+               sides=(True, True)):
     """(first row, last row of its type, split, last row of the rules under
     it) of the running head, in page rows; None on a page with no separate
     running head.  `after`: a row the head is known
     to lie below — lines ending above it are passed over, and none is judged
     paper (a column whose head is printed fainter than any tint).  `wide`:
     how many times its height the head's ink must be wide (a speck of dust
-    is no head).
+    is no head).  `sides`: whether the band's left and right are the image's
+    (ink run in from them is the scan's edge, `_against_sides`).
 
     The running head is the first line of type; the head ends in the white
     after it — after a rule printed under it, which goes with the head.
@@ -182,6 +218,10 @@ def _head_line(dark, top, bottom, black, after=None, row_ink=HEAD_ROW_INK, wide=
     p487: WEIGHING MACHINES's head lost to the margin above it) — not type."""
     shadow = dark[top:bottom].mean(axis=0) > 0.5
     body = dark[top:bottom] & ~shadow
+    # run in from the side through the shadow too: the leaf's dark rim, taken
+    # as shadow, parted a corner's shade from the image's edge (Anthon leaf
+    # 45: rim x 0-15, the shade from 16)
+    body &= ~_against_sides(body | shadow, *sides)
     ink = body.sum(axis=1) / dark.shape[1]
     black_rows = (black[top:bottom] & ~shadow).sum(axis=1)
     ink_rows = body.sum(axis=1)
@@ -214,9 +254,14 @@ def _head_line(dark, top, bottom, black, after=None, row_ink=HEAD_ROW_INK, wide=
         # just below it, only a faint band is.
         return top + s < dark.shape[0] * SCAN_EDGE and (top + s == 0 or ink[s:e].max() < EDGE_INK)
 
+    # the band's own line of type, for `broad`: a short word with a descender
+    # stands taller than its line ("big", 47 px wide over 33 rows, its lines
+    # 22: Century vol. 1 p. 575), and measured by its own height was no word
+    usual = float(np.median([e - s for s, e in lines])) if lines else 0.0
+
     def broad(line):                               # a word, not a speck
         s, e = line
-        return not wide or int(body[s:e].any(axis=0).sum()) >= wide * (e - s)
+        return not wide or int(body[s:e].any(axis=0).sum()) >= wide * min(e - s, usual or e - s)
 
     def paper(line):                               # a shade, not ink: tint, show-through
         s, e = line
@@ -281,6 +326,11 @@ def _column_heads(ink, black, top, bottom, split, cols) -> list[int]:
     whose piece is printed too faint to be told from a tint (p. 6810:
     "wall", no pixel black) is measured again below the other columns' head,
     where no tint lies.  `split`, the page's, where no column finds a head."""
+    # the scan's edge, run in from the image's sides, is no column's ink —
+    # judged on the whole width: a column ends where the text block does, and
+    # a shade run in from the image's edge 18 px beyond it was the column's
+    # "head" (Century vol. 2 p. 205)
+    ink = ink & ~_against_sides(ink, True, True)
     pitch = _line_height(ink, split, bottom, cols[0][0], cols[-1][1])
 
     def ran_on(own):                             # no running head is two lines tall
@@ -300,7 +350,8 @@ def _column_heads(ink, black, top, bottom, split, cols) -> list[int]:
         # faint shows as scattered strokes, narrower than a word (vol. 8
         # p. 6810: "wall"), and is taken as it is.
         both = [o for o in (_head_line(ink[:, a:b], top, bottom, black[:, a:b], row_ink=r,
-                                       wide=0 if "after" in kw else HEAD_WIDE, **kw)
+                                       wide=0 if "after" in kw else HEAD_WIDE,
+                                       sides=(False, False), **kw)
                             for r in (COLUMN_ROW_INK, HEAD_ROW_INK)) if o]
         kept = [o for o in both if not ran_on(o)] or both
         return min(kept, key=lambda o: o[0]) if kept else None
@@ -309,7 +360,6 @@ def _column_heads(ink, black, top, bottom, split, cols) -> list[int]:
     found = [o for o in owns if o and not ran_on(o)] or [o for o in owns if o]
     if not found:
         return [split] * len(cols)
-    s0 = min(found)[0]
     # the head's height, as the columns' pieces measure it — the median: one
     # piece printed faint shows only its upper strokes as ink, and one run
     # into the faint lines under it measures them too (vol. 8 p. 6810,
@@ -321,32 +371,58 @@ def _column_heads(ink, black, top, bottom, split, cols) -> list[int]:
     heights = [e - s for s, e, *_ in found]
     tall = int(min(max(heights), 2 * np.median(heights), pitch))
     reach = HEAD_CURL * tall
-    # A piece of the running head begins before the highest piece ends (a
-    # curl lowers it a little more); the first line of type, a gap below.
-    # Within `reach` of the highest piece's top alone, a column whose own
-    # piece went unseen had its first two lines taken for it (vol. 8 p. 6253,
-    # 36 px under the others' heads: the binding's shade beside "testimony")
-    ends = min(e for _, e, *_ in found) + tall // 2
+    # The head stands where its highest piece does — of the pieces at least
+    # half the head's height (`tall`): a head's letters are as tall as type,
+    # and the junk over a column — a smudge, dust — is not.  Every piece
+    # counted, a smudge 12 px tall above the head in one column put the head
+    # over the other's real piece, and that column read the head as its first
+    # line (Anthon leaves 39-57, 7 of 20).  Not the tallest piece, nor half
+    # its height: a column's first two lines of type, run together, measured
+    # 58 px against headwords of 18 and put the head under them (Century
+    # vol. 1 p. 28, 35, 267, 476).
+    ref = min(o for o in found if 2 * (o[1] - o[0]) >= tall)
+    s0, ref_end = ref[:2]
+    # A piece of the running head begins before that piece ends (a curl
+    # lowers it a little more); the first line of type, a gap below.  Within
+    # `reach` of its top alone, a column whose own piece went unseen had its
+    # first two lines taken for it (vol. 8 p. 6253, 36 px under the others'
+    # heads: the binding's shade beside "testimony").  Nor does a piece begin
+    # more than `reach` above it: that is no piece of this head.
+    ends = ref_end + tall // 2
 
     def piece(own):
-        return own and own[0] < min(s0 + reach, ends)
+        return own and s0 - reach < own[0] < min(s0 + reach, ends)
+
+    def under(own):
+        # in the white under its piece of the head (and its rules), never
+        # further than half a head below it: type fainter than its head may
+        # show no line until far below, and halfway there was halfway into the
+        # type (vol. 8 p. 6298, column 1: 67 px down, two lines).  Measured
+        # from the piece's top by the head's height, not from its own last
+        # row: a page number printed faint showed its top half, and the cut
+        # went through it (vol. 1 p. 212).
+        s, e, mid, ruled = own
+        if e - s > 2 * tall:                     # ran on all the same: a head's height
+            e = ruled = s + tall
+        return min(mid, max(e + (e - s) // 2, s + tall + tall // 2, ruled + 2))
 
     out = []
     for (a, b), own in zip(cols, owns):
         if not piece(own):
             own = measure(a, b, after=s0 - reach)
+            if own and not piece(own) and own[1] < s0:
+                # a mark wholly above the head (a dot over the page number,
+                # rows 82-89, the head from 136: Century vol. 1 p. 575): the
+                # column's piece is measured again under it
+                own = measure(a, b, after=own[1])
         if piece(own):
-            # in the white under its piece of the head (and its rules), never
-            # further than half a head below it: type fainter than its head
-            # may show no line until far below, and halfway there was halfway
-            # into the type (vol. 8 p. 6298, column 1: 67 px down, two lines).
-            # Measured from the piece's top by the head's height, not from its
-            # own last row: a page number printed faint showed its top half,
-            # and the cut went through it (vol. 1 p. 212).
-            s, e, mid, ruled = own
-            if e - s > 2 * tall:                 # ran on all the same: a head's height
-                e = ruled = s + tall
-            out.append(min(mid, max(e + (e - s) // 2, s + tall + tall // 2, ruled + 2)))
+            out.append(under(own))
+        elif own and own[0] <= s0 and own[1] >= s0 + tall // 2:
+            # ink from above run into the head's own rows: its piece of the
+            # head joined to a stain over it (Anthon leaves 50-51, a brown
+            # stain from row 58 into "ÆGYPTUS.") — the head ends there as the
+            # tallest piece's does
+            out.append(under(ref))
         else:                                    # no piece of the head: type from its first line
             out.append(min(split, own[0]) if own else split)
     return out

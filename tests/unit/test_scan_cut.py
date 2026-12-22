@@ -344,6 +344,57 @@ def test_a_curled_page_begins_each_column_under_its_own_piece_of_the_head():
     assert 110 + LINE <= starts[2] <= 145, starts
 
 
+def two_column_head(marks=()):
+    """Two columns, each with its own piece of the running head at row 110
+    (`LINE` tall), type from row 185; `marks` are (box, grey) drawn on top."""
+    im = Image.new("L", (W, H), 235)
+    d = ImageDraw.Draw(im)
+    d.rectangle((300, 110, 560, 110 + LINE), fill=0)
+    d.rectangle((1200, 110, 1460, 110 + LINE), fill=0)
+    for x0, x1 in ((60, 860), (940, 1740)):
+        for y in range(185, H - 120, 70):
+            d.rectangle((x0, y, x1, y + 30), fill=0)
+    for box, grey in marks:
+        d.rectangle(box, fill=grey)
+    return im
+
+
+def _under_the_head(starts):
+    return all(110 + LINE <= y <= 185 for y in starts.values())
+
+
+def test_a_shade_run_in_from_the_scans_side_is_not_the_head():
+    # a grey corner, from the image's edge over the head's rows, passed for
+    # the left column's piece; the head was cut above the printed one (Anthon
+    # leaf 39); so with a dark rim along the edge parting it (leaf 45)
+    starts = _column_starts(two_column_head([((0, 0, 110, 160), 120)]))
+    assert _under_the_head(starts), starts
+    rimmed = two_column_head([((0, 0, 110, 160), 120), ((0, 0, 14, H), 60), ((15, 0, 22, H), 235)])
+    assert _under_the_head(_column_starts(rimmed)), _column_starts(rimmed)
+
+
+def test_a_shade_lying_on_the_type_takes_no_line_with_it():
+    # run in from the side across the first letters of the lines, the shade
+    # took their ink as the scan's edge, and the head the column's first line
+    starts = _column_starts(two_column_head([((0, 0, 200, 200), 140)]))
+    assert _under_the_head(starts), starts
+
+
+def test_a_smudge_above_one_column_does_not_set_the_head():
+    # a smudge a third of the head's height over the left column put the head
+    # above the right column's piece, and that column read it as its first
+    # line (Anthon leaf 45)
+    starts = _column_starts(two_column_head([((700, 40, 740, 47), 0)]))
+    assert _under_the_head(starts), starts
+
+
+def test_a_stain_run_into_a_piece_of_the_head_ends_where_the_head_does():
+    # a stain from above joined to the right column's piece: the column took
+    # the stain's top for its first line (Anthon leaves 50-51)
+    starts = _column_starts(two_column_head([((1250, 10, 1330, 115), 110)]))
+    assert _under_the_head(starts), starts
+
+
 def test_a_speck_above_the_head_is_not_a_column_s_piece_of_it():
     # dust over one column passed for its piece of the running head, and the
     # head itself went into the column (EB1911 vol. 26 p. 589)
