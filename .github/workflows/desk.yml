@@ -1,0 +1,165 @@
+# The proofreading desk (a book's tools/desk.py, wikikit.scan.desk_site), on GitHub Pages.
+#
+# A person presses Send at their desk: it commits desk/send.json to their
+# branch, which runs this.  Their saved pages (desk/inbox/) go into the book
+# (`desk.py apply`), committed to their branch; then every person's desk is
+# rebuilt with their next pages and published.  Run it by hand (Actions ->
+# Proofreading desk -> Run workflow) to rebuild the desks without a send.
+#
+# Two jobs.  `apply` puts every waiting send into the book.  `publish` builds
+# and deploys every desk, and runs only in a run started by hand on master: a
+# run a Send started applies, then starts such a run (2026-12-06).  Pages
+# refused two deployments from runs a Send started (2026-12-05 02:05,
+# 2026-12-06 00:42), never one started by hand; those differ in their trigger,
+# their branch, and that branch moving under them (the apply's own push) —
+# so every deployment is now made the way that has not failed.
+name: Proofreading desk
+
+#
+# Shared by the books: a book's own .github/workflows/desk.yml says when it
+# runs (a push of desk/send.json; by hand), one run at a time, and calls this
+# one.  That file must be named desk.yml and take workflow_dispatch: the
+# publish is started by that name.
+on:
+  workflow_call:
+    inputs:
+      book:
+        description: the book as its commits name it ("Anthon")
+        required: true
+        type: string
+
+jobs:
+  # Every branch with a send waiting, whatever started this run: a send whose
+  # own run never came (the workflow not yet on its branch, or a waiting run
+  # replaced by a newer one) is taken up by the next.
+  apply:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: book
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: ahaspel/wikikit
+          path: wikikit
+      - uses: astral-sh/setup-uv@v5
+      - name: Install
+        working-directory: book
+        run: uv sync --frozen
+
+      - name: Apply the sent pages
+        working-directory: book
+        env:
+          BOOK: ${{ inputs.book }}
+        run: |
+          set -euo pipefail
+          git config user.name "$BOOK desk"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          # the desk's own tools from master, whatever a branch carries
+          git show origin/master:tools/desk.py > "$RUNNER_TEMP/desk.py"
+          git show origin/master:desk/people.json > "$RUNNER_TEMP/people.json"
+          for branch in $(jq -r '.[]' "$RUNNER_TEMP/people.json"); do
+            git switch -q --discard-changes -C "$branch" "origin/$branch"
+            [ -f desk/send.json ] || continue
+            id=$(jq -r .id desk/send.json)
+            who=$(jq -r '.by // "the desk"' desk/send.json)
+            n=0
+            if ls desk/inbox/*.json >/dev/null 2>&1; then
+              n=$(ls desk/inbox/*.json | wc -l)
+              uv run --frozen python "$RUNNER_TEMP/desk.py" apply desk/inbox
+              git rm -rq desk/inbox
+            fi
+            git rm -q desk/send.json
+            git add data/supplied
+            # the send's id in the message: the publish names it in the desk's
+            # site.json, and the desk that sent it reloads on seeing it
+            git commit -q -m "Proofread at the desk: $n page(s) sent by $who (send $id)"
+            for i in 1 2 3; do
+              git push -q origin "HEAD:$branch" && break
+              git pull -q --rebase origin "$branch"
+            done
+          done
+
+      - name: Start the publish, by hand on master
+        if: github.event_name != 'workflow_dispatch'
+        working-directory: book
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run desk.yml --ref master
+
+  publish:
+    needs: apply
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url || steps.deploy2.outputs.page_url || steps.deploy3.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: book
+          fetch-depth: 0
+      - uses: actions/checkout@v4
+        with:
+          repository: ahaspel/wikikit
+          path: wikikit
+      - uses: astral-sh/setup-uv@v5
+      - name: Scans already fetched
+        uses: actions/cache@v4
+        with:
+          path: book/data/scans
+          key: scans-${{ github.run_id }}
+          restore-keys: scans-
+      - name: Install
+        working-directory: book
+        run: uv sync --frozen
+
+      - name: Build every desk
+        working-directory: book
+        run: |
+          set -euo pipefail
+          git fetch -q origin
+          git show origin/master:tools/desk.py > "$RUNNER_TEMP/desk.py"
+          git show origin/master:tools/desk.css > "$RUNNER_TEMP/desk.css"
+          git show origin/master:desk/people.json > "$RUNNER_TEMP/people.json"
+          site="$GITHUB_WORKSPACE/site"
+          mkdir -p "$site/desk"
+          for person in $(jq -r 'keys[]' "$RUNNER_TEMP/people.json"); do
+            branch=$(jq -r --arg p "$person" '.[$p]' "$RUNNER_TEMP/people.json")
+            git switch -q --discard-changes -C "$branch" "origin/$branch"
+            # the branch's last send applied, as its apply commit names it
+            id=$(git log -1 --format=%s --grep='^Proofread at the desk: ' HEAD | sed -n 's/.*(send \([^)]*\))$/\1/p')
+            uv run --frozen python "$RUNNER_TEMP/desk.py" site "$site/desk/$person" "$person" "$branch" --send-id "$id"
+          done
+          git switch -q --discard-changes -C master origin/master
+          uv run --frozen python "$RUNNER_TEMP/desk.py" index "$site/desk"
+          printf '<!doctype html><meta http-equiv="refresh" content="0; url=desk/">' > "$site/index.html"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      # Should Pages still refuse one ("Deployment failed, try again later"),
+      # tried three times, a minute and then two apart; the last failure fails
+      # the run.
+      - id: deploy
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 60
+      - id: deploy2
+        if: steps.deploy.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        continue-on-error: true
+      - if: steps.deploy2.outcome == 'failure'
+        run: sleep 120
+      - id: deploy3
+        if: steps.deploy2.outcome == 'failure'
+        uses: actions/deploy-pages@v4

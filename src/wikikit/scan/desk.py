@@ -6,8 +6,8 @@ strips it was cut into for the model to read are not the proofreader's
 concern), saved by `apply_pages`.  The LOCAL desk (EB1911's, `desk_serve`)
 runs on the book's own site server, where the engine is: its rendered pane is
 the site's viewer showing `page_article`, so it has no renderer of its own.  The REMOTE desk (the
-Century's) is a page outside this engine (a claude.ai artifact with its own
-store), so the engine meets it with files:
+Century's, the Anthon's: `desk_site`) is a static page on GitHub Pages, its store
+the proofreader's branch, so the engine meets it with files:
 
 - OUT: `bundle` writes, for chosen supplied pages, each page WHOLE: its scan
   (deskewed), its running head and text as they will enter, copies of its
@@ -194,7 +194,7 @@ def page_article(payload: dict, title: str, link=None) -> dict:
 
 
 def bundle(pages: list[tuple[int, int]], scans: dict[tuple[int, int], Image.Image],
-           out: Path, flags=None, label=None, people=None) -> Path:
+           out: Path, flags=None, label=None, people=None, keys=()) -> Path:
     """Write the desk's files for these supplied pages into `out`.
 
     `flags`: the book's own checks, `payload -> {strip name: [{"text",
@@ -208,6 +208,10 @@ def bundle(pages: list[tuple[int, int]], scans: dict[tuple[int, int], Image.Imag
 
     `people`: everyone a page may be given to at the desk — each page shows
     to its owner (`supplied.owner`).  None: the owners of these pages.
+
+    `keys`: palette groups besides the book's notation, in its shape
+    ({"label", "symbols": [{"symbol", "meaning"}]}): letters the proofreader
+    types and the model is not told of (the notation goes in its prompt).
 
     The desk's fonts go beside them, as fonts/ (`DESK_FONTS`, and the site's
     Greek face)."""
@@ -237,7 +241,7 @@ def bundle(pages: list[tuple[int, int]], scans: dict[tuple[int, int], Image.Imag
                            "notes": page_notes(payload), "checked": supplied.level(payload) >= 3,
                            "owner": supplied.owner(payload)})
     (out / "desk.json").write_text(json.dumps({
-        "table": render_table(), "notation": notation(), "pages": desk_pages,
+        "table": render_table(), "notation": [*notation(), *keys], "pages": desk_pages,
         "people": sorted(set(people or ()) | {d["owner"] for d in desk_pages if d["owner"]})},
         ensure_ascii=False, indent=1), encoding="utf-8")
     return out / "desk.json"

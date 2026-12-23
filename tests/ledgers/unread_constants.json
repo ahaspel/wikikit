@@ -1,29 +1,32 @@
 {
- "src/wikikit/export/markdown.py": [
-  "_SC_OPEN"
- ],
- "src/wikikit/export/tei.py": [
-  "_CELL_EDGE_RE"
- ],
- "src/wikikit/markers.py": [
-  "LIST_MARKERS",
-  "RENDERED_MARKER_OPENS"
- ],
- "src/wikikit/pipeline/stages/elements/_registry.py": [
-  "BLOCK_LABELS",
-  "_SUBSTITUTION_PASSES"
- ],
- "src/wikikit/pipeline/stages/elements/_shapes.py": [
-  "SHAPES"
- ],
- "src/wikikit/pipeline/stages/elements/_tables.py": [
-  "_CELL_ALIGN_ATTR_RE",
-  "_CELL_TS_RE"
- ],
- "src/wikikit/xrefs/disambiguation.py": [
-  "PLACE_KINDS"
- ],
- "src/wikikit/pipeline/resolve_xrefs_post.py": [
-  "_SKIP"
- ]
+  "src/wikikit/export/markdown.py": [
+    "_SC_OPEN"
+  ],
+  "src/wikikit/export/tei.py": [
+    "_CELL_EDGE_RE"
+  ],
+  "src/wikikit/markers.py": [
+    "LIST_MARKERS",
+    "RENDERED_MARKER_OPENS"
+  ],
+  "src/wikikit/pipeline/resolve_xrefs_post.py": [
+    "_SKIP"
+  ],
+  "src/wikikit/pipeline/stages/elements/_registry.py": [
+    "BLOCK_LABELS",
+    "_SUBSTITUTION_PASSES"
+  ],
+  "src/wikikit/pipeline/stages/elements/_shapes.py": [
+    "SHAPES"
+  ],
+  "src/wikikit/pipeline/stages/elements/_tables.py": [
+    "_CELL_ALIGN_ATTR_RE",
+    "_CELL_TS_RE"
+  ],
+  "src/wikikit/scan/model.py": [
+    "BATCH_PRICE"
+  ],
+  "src/wikikit/xrefs/disambiguation.py": [
+    "PLACE_KINDS"
+  ]
 }

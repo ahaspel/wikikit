@@ -1,0 +1,988 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@@NAME@@ Proofreading Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Alegreya+Sans:wght@400;500;700&display=swap">
+<style>
+:root {
+  --bg: #eceff1;
+  --panel: #ffffff;
+  --ink: #1b2229;
+  --muted: #5a6570;
+  --line: #ccd3d9;
+  --accent: #23507a;
+  --accent-ink: #ffffff;
+  --edit: #b4452e;
+  --ok: #2e7a4a;
+  --chip: #e3e8ec;
+  --scan-bg: #f7f5ef;
+  --flag: #c48a10;
+  --ui: "Alegreya Sans", "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #12161a; --panel: #1b2127; --ink: #e3e8ec; --muted: #97a2ad;
+    --line: #2e363e; --accent: #7fb0de; --accent-ink: #0d1a26; --edit: #e2806a;
+    --ok: #6cc08f; --chip: #252d34; --scan-bg: #e9e6de; --flag: #e0b04a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #12161a; --panel: #1b2127; --ink: #e3e8ec; --muted: #97a2ad;
+  --line: #2e363e; --accent: #7fb0de; --accent-ink: #0d1a26; --edit: #e2806a;
+  --ok: #6cc08f; --chip: #252d34; --scan-bg: #e9e6de; --flag: #e0b04a;
+}
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.45 var(--ui); padding-inline: 16px; padding-block: 0 32px; margin: 0; }
+.wrap { max-width: 1900px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+header.top { padding-block: 18px 0; display: grid; gap: 8px; }
+header.top h1 { margin: 0; font: 700 1.5rem/1.15 var(--ui); letter-spacing: .01em; }
+select, button, textarea, input { font: inherit; color: inherit; }
+.bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+.bar label { font-weight: 500; }
+select, input[type=text] { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
+.btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.btn.ok { background: var(--ok); border-color: var(--ok); color: #fff; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn:focus-visible, select:focus-visible, textarea:focus-visible, input:focus-visible, .keys button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.progress { display: flex; align-items: center; gap: 10px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.meter { width: 140px; height: 8px; background: var(--chip); border-radius: 99px; overflow: hidden; }
+.meter > i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+.notice { padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--muted); }
+.notice[data-kind="warn"] { border-color: var(--edit); color: var(--edit); }
+details.help { background: var(--panel); border-left: 4px solid var(--accent); border-radius: 6px; padding: 8px 14px; max-width: 95ch; }
+details.help summary { cursor: pointer; font-weight: 700; }
+details.help p { margin: .5em 0; }
+
+.palette { position: sticky; top: 0; z-index: 5; background: var(--bg); padding-block: 6px; border-bottom: 1px solid var(--line); }
+.palette-inner { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 4px; }
+.group { display: flex; flex-direction: column; gap: 3px; flex: 0 0 auto; }
+.group > span { font-size: .7rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.keys { display: flex; gap: 4px; }
+.keys button { font-family: var(--text); font-size: 1.1rem; min-width: 2rem; height: 2rem; padding: 0 6px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.keys button.mk { font-family: var(--ui); font-size: .85rem; }
+.keys button:hover { border-color: var(--accent); }
+
+.issues { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.issues:empty { display: none; }
+.issues li button { all: unset; cursor: pointer; display: block; padding: 4px 10px; border-radius: 6px; font-size: .92rem;
+  background: color-mix(in srgb, var(--flag) 16%, var(--panel)); border-left: 3px solid var(--flag); }
+.issues li.leak button { background: color-mix(in srgb, var(--edit) 12%, var(--panel)); border-left-color: var(--edit); }
+.issues li.note { padding: 4px 10px; border-left: 3px solid var(--edit); color: var(--edit); background: var(--panel); border-radius: 6px; }
+.issues li button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.issues b { font-family: var(--text); font-weight: 400; font-size: 1.02rem; }
+
+.desk { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr); gap: 12px; }
+.pane { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; min-height: 0; height: calc(100vh - 90px); min-height: 420px; }
+.pane-head { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; justify-content: space-between; padding: 8px 12px; border-bottom: 1px solid var(--line); }
+.pane-title { font-size: .72rem; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.pane-body { flex: 1; overflow: auto; min-height: 0; }
+.desk[data-state="checked"] .pane { border-color: color-mix(in srgb, var(--ok) 55%, var(--line)); }
+
+.scan { background: var(--scan-bg); }
+.scan img { display: block; width: calc(100% * var(--zoom, 1)); max-width: none; height: auto; }
+.zoom { display: flex; gap: 4px; }
+.zoom[hidden] { display: none; }
+.zoom button { min-width: 2.2rem; padding: 2px 8px; }
+.zoom button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); font-weight: 700; }
+/* The scan as one column: the page's columns stacked, each a window on the
+   one scan (its box: wikikit.scan.desk.scan_columns), read down, never
+   across (alaemmle, 2026-12-02).  Page: the scan as printed. */
+.scan { position: relative; }
+.scan .cols { width: calc(100% * var(--zoom, 1)); }
+.scan .cols > div { background-repeat: no-repeat; border-bottom: 3px solid var(--line); }
+.scan[data-view="cols"] img, .scan[data-view="page"] .cols { display: none; }
+
+/* The reader's view: the edition's own article styles (wikikit.site viewer),
+   in the book's face (--reader, the book's desk.css). */
+.render { background: var(--scan-bg); color: #2c2416; padding: 12px 16px;
+  font-family: var(--reader); font-size: var(--reader-size, 1rem); line-height: 1.7; }
+.render p { margin: 0 0 .75em; }
+.render p:empty { display: none; }
+.render .small-caps { font-variant: small-caps; }
+.render .centered { text-align: center; margin: 0.5em 0; }
+/* Verse is a quotation like any other: its source follows it
+   at once, flush right, with no space after the last line. */
+.render .verse { margin: 1em 2em 0; line-height: 1.6; text-align: left; }
+/* Small type inside a paragraph is set as close as a small block's (1.7 of
+   its own size, as the print sets it: alaemmle, 2026-12-21).  A line takes
+   at least its paragraph's own spacing, so a paragraph holding small type is
+   spaced for the small and its full-size runs keep theirs (`sized()`): a
+   line with any full-size type in it is as tall as before.  The paragraph's
+   own line is shorter than the small type's: set on the full-size baseline,
+   one as tall would stand 1.3px proud of the small's and space it so. */
+.render p.sized { line-height: 1.2em; }
+.render p.sized > span[style*="font-size:83%"] { line-height: 1.7em; }
+.render p.sized > .full { line-height: 1.7em; }
+.render .leak { background: #f6d5cc; color: #8f2a14; border-bottom: 2px solid #b4452e; font-family: var(--ui); font-size: .85em; }
+.render .rh { display: flex; align-items: baseline; border-bottom: 1px solid #d8d0bf; margin-bottom: .6em; padding-bottom: .2em; }
+.render .rh > span:nth-child(2) { flex: 1; text-align: center; }
+.render img { max-width: 100%; }
+.render mark { background: #f7dc8a; color: inherit; border-bottom: 2px solid #c48a10; padding: 0 1px; }
+.render .tex { font-family: ui-monospace, monospace; font-size: .85em; color: #5a4a2a; }
+
+.edit .pane-body { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; overflow: hidden; }
+.headrow { display: flex; gap: 8px; align-items: center; }
+.headrow label { font-size: .85rem; color: var(--muted); white-space: nowrap; }
+.headrow input { flex: 1; font-family: var(--text); font-size: 1rem; min-width: 0; }
+textarea { flex: 1; width: 100%; min-height: 12rem; resize: none; padding: 10px 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-family: var(--text); font-size: 1.08rem; line-height: 1.55; }
+.inspect { font-size: .85rem; color: var(--muted); min-height: 1.4em; font-variant-numeric: tabular-nums; }
+.inspect b { font-family: var(--text); font-size: 1.15rem; color: var(--ink); font-weight: 400; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.by { color: var(--muted); font-size: .85rem; }
+.who { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--muted); }
+.who b { color: var(--ink, inherit); }
+.linkish { background: none; border: none; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font: inherit; }
+.claim { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.give { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.give[hidden], .who[hidden], .claim[hidden] { display: none; }
+.chip { font-size: .8rem; padding: 2px 9px; border-radius: 99px; background: var(--chip); color: var(--muted); }
+.chip[data-s="dirty"] { background: color-mix(in srgb, var(--edit) 16%, var(--panel)); color: var(--edit); }
+.chip[data-s="edited"] { background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--accent); }
+.chip[data-s="checked"] { background: color-mix(in srgb, var(--ok) 16%, var(--panel)); color: var(--ok); }
+.comment-btn[hidden] { display: none; }
+
+/* The scan always beside the text being corrected: three columns while they
+   fit, then the scan and the wikitext side by side with the reader's view
+   below, then one column on a phone. */
+@media (max-width: 1250px) {
+  .desk { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+}
+@media (max-width: 900px) {
+  .desk { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-areas: "scan edit" "reader reader"; }
+  .desk .scan-pane { grid-area: scan; }
+  .desk .edit { grid-area: edit; }
+  .desk .reader-pane { grid-area: reader; height: 70vh; }
+}
+@media (max-width: 600px) {
+  .desk { grid-template-areas: none; }
+  .desk .scan-pane, .desk .edit, .desk .reader-pane { grid-area: auto; }
+  .desk { grid-template-columns: 1fr; }
+  .pane { height: 75vh; }
+}
+@media (prefers-reduced-motion: reduce) { .meter > i { transition: none; } }
+</style>
+<style>
+.signin { display: grid; gap: 8px; max-width: 70ch; }
+.signin[hidden] { display: none; }
+.signin .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.signin input { flex: 1; min-width: 16em; font-family: ui-monospace, monospace; }
+.btn.send { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.volpick { display: flex; gap: 6px; align-items: center; color: var(--muted); }
+.volpick[hidden] { display: none; }
+</style>
+<style>
+@@CSS@@</style>
+
+<div class="wrap">
+  <header class="top">
+    <h1>@@NAME@@ Proofreading Desk</h1>
+    <div class="bar">
+      <label for="pagePick">Page</label>
+      <select id="pagePick"></select>
+      <button type="button" class="btn" id="prevPage" aria-label="Previous page">&lsaquo; Prev</button>
+      <button type="button" class="btn" id="nextPage" aria-label="Next page">Next &rsaquo;</button>
+      <div class="progress"><div class="meter"><i id="meterFill"></i></div><span id="progressText">0 of 0 pages checked</span></div>
+      <div class="who" id="who" hidden>
+        <span>Signed in as <b id="whoName"></b></span>
+        <button type="button" class="linkish" id="signOut">change token</button>
+      </div>
+      <label class="volpick" id="volWrap" hidden>Start from <select id="volPick"></select></label>
+      <button type="button" class="btn send" id="sendBtn" hidden>Send checked pages and get more</button>
+    </div>
+    <div class="notice signin" id="signin" hidden>
+      <span>To save, the desk needs a GitHub token of yours with access to <b id="repoName"></b>. Make one at
+      <a href="https://github.com/settings/tokens/new?scopes=public_repo&amp;description=@@NAME@@%20desk" target="_blank" rel="noopener">github.com/settings/tokens</a>
+      (a classic token, with the <b>public_repo</b> box ticked), and paste it here. It stays in this browser.</span>
+      <div class="row"><input type="password" id="tokenInput" autocomplete="off" spellcheck="false" aria-label="GitHub token">
+        <button type="button" class="btn primary" id="tokenSave">Sign in</button></div>
+    </div>
+    <details class="help" id="help">
+      <summary>How to proofread a page</summary>
+      <p>Each page is shown whole: the scan, the page as a reader of the site will see it, and our transcription in
+      wikitext. Compare the scan with the reader's view, correct the wikitext, and <b>Save</b>. When the whole page
+      is right, press <b>Save and mark page checked</b>, and the desk moves on to your next page not yet checked.
+      Every save goes straight to your branch on GitHub: nothing is lost if you close the page.</p>
+      <p><b>Sending.</b> When you want more pages, press <b>Send checked pages and get more</b> and confirm. Your saved pages
+      go into the book on your branch, and the desk is rebuilt with your next pages. It takes a few minutes; the
+      desk reloads itself when it is ready.</p>
+@@HELP@@      <p><b>Markup the edition reads otherwise</b> (in red) is wikitext that will not come out on the site as it
+      looks here, usually an apostrophe run left open or crossed (''italic'' and '''bold''' must close in the order
+      they open) or a stray brace. Click it to find the line.</p>
+      <p><b>New lines.</b> To start a new line within a paragraph, press <b>Shift+Enter</b> (or <b>new line</b> in
+      the Markup palette); it types &lt;br&gt; for you. To begin a new paragraph, press Enter twice, leaving a blank
+      line. A plain Enter alone, as on Wikisource, is read as a space: the printed lines join into one paragraph.
+      For verse, or a list set line by line, put one printed line per line, select them, and press <b>poem</b>.</p>
+      <p><b>Quotation marks and apostrophes</b> are curly, as the book prints them: use the <b>Quotes</b> keys
+      (“ ” ‘ ’). A straight " pair typed by mistake still comes out curly, but a straight ' does not, and beside
+      italic or bold ('' or ''') it is read as part of the markup.</p>
+      <p><b>Indents.</b> Spaces typed at the start of a line do not show. To set a line in (verse), put
+      <b>indent</b> from the Markup palette at its start.</p>
+      <p><b>Figures</b> appear in the reader's view where they stand in the page.</p>
+      <p><b>Reading the scan.</b> <b>Columns</b> sets the page's columns one under another, so the scan reads
+      straight down; <b>Page</b> shows it as printed. <b>Scroll together</b> keeps the scan (in Columns), the
+      reader's view and the wikitext on the same place: scroll any one and the others follow. The desk
+      remembers both choices.</p>
+    </details>
+    <ul class="issues" id="issues" aria-label="Notes, flags and markup to look at"></ul>
+    <div id="status" class="notice" hidden></div>
+  </header>
+
+  <nav class="palette" aria-label="Characters and markup">
+    <div class="palette-inner" id="palette"></div>
+  </nav>
+
+  <main class="desk" id="desk">
+    <section class="pane scan-pane" aria-label="Scan">
+      <div class="pane-head">
+        <span class="pane-title">Scan</span>
+        <div class="zoom" role="group" aria-label="Scan layout" id="views">
+          <button type="button" class="btn" data-view="cols" aria-pressed="true" title="The page's columns one under another">Columns</button>
+          <button type="button" class="btn" data-view="page" aria-pressed="false" title="The page as printed">Page</button>
+        </div>
+        <div class="zoom" role="group" aria-label="Zoom">
+          <button type="button" class="btn" data-zoom="1" aria-pressed="true">Fit</button>
+          <button type="button" class="btn" data-zoom="1.5" aria-pressed="false">150%</button>
+          <button type="button" class="btn" data-zoom="2" aria-pressed="false">200%</button>
+          <button type="button" class="btn" data-zoom="3" aria-pressed="false">300%</button>
+        </div>
+      </div>
+      <div class="pane-body scan" id="scanBox" data-view="cols"><img id="scanImg" alt=""><div class="cols" id="scanCols"></div></div>
+    </section>
+    <section class="pane reader-pane" aria-label="As the reader sees it">
+      <div class="pane-head"><span class="pane-title">As the reader sees it</span>
+        <div class="zoom"><button type="button" class="btn" id="lockBtn" aria-pressed="false"
+          title="Scroll the scan, the reader's view and the wikitext together">Scroll together</button></div>
+      </div>
+      <div class="pane-body"><div class="render" id="render" aria-live="off"></div></div>
+    </section>
+    <section class="pane edit" aria-label="Transcription">
+      <div class="pane-head">
+        <span class="pane-title">Wikitext</span>
+        <span class="chip" id="chip" data-s="loading">loading</span>
+      </div>
+      <div class="pane-body">
+        <div class="headrow"><label for="headInput">Running head</label><input type="text" id="headInput" spellcheck="false"></div>
+        <textarea id="text" spellcheck="false" aria-label="The page's wikitext"></textarea>
+        <div class="inspect" id="inspect" aria-live="polite"></div>
+        <div class="actions">
+          <button type="button" class="btn primary" id="saveBtn" disabled>Save</button>
+          <button type="button" class="btn ok" id="checkBtn" disabled>Save and mark page checked</button>
+          <button type="button" class="btn" id="revertBtn" disabled>Undo my changes</button>
+        </div>
+        <div class="by" id="by"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="desk_render.js"></script>
+<script>
+/* Everything this page shows comes from the engine (wikikit.scan.desk):
+   desk.json carries the pages (each one whole: its scan, running head and
+   text), the render table the engine measured through its own chain, and the
+   book's notation; the reader view is desk_render.js, held to the engine by its
+   parity gate.  This page adds no markup of its own.
+   Saving: each page as the person leaves it is committed to their branch,
+   desk/inbox/<page id>.json; Send commits desk/send.json, and the desk
+   workflow applies the inbox to the book and rebuilds this desk (site.json
+   names the send it answers). */
+const MARK_NAMES = {
+  "̀": "grave", "́": "acute", "̂": "circumflex", "̃": "tilde",
+  "̄": "macron", "̆": "breve", "̇": "dot above", "̈": "diaeresis",
+  "̣": "dot below", "̤": "diaeresis below", "̮": "breve below",
+  "̵": "short stroke overlay",
+};
+const COMBINING = ["̣", "̤", "̮", "̄", "̇", "̈"];
+const TOKEN_KEY = "@@KEY@@-desk-token";
+
+const $ = (s, el = document) => el.querySelector(s);
+const state = { desk: null, site: null, token: null, login: null, canPush: false,
+                inbox: {}, drafts: {}, renderTimer: 0, busy: false,
+                view: "cols", lock: false, anchors: null };
+
+function hex(c) { return "U+" + c.codePointAt(0).toString(16).toUpperCase().padStart(4, "0"); }
+function graphemeAt(text, pos) {
+  let start = Math.max(0, pos - 1);
+  while (start > 0 && /\p{M}/u.test(text[start])) start--;
+  let end = start + 1;
+  while (end < text.length && /\p{M}/u.test(text[end])) end++;
+  return text.slice(start, end);
+}
+function describe(g) {
+  return [...g.normalize("NFD")].map(c => MARK_NAMES[c] ? `+ ${MARK_NAMES[c]} (${hex(c)})` : `${c} (${hex(c)})`).join(" ");
+}
+function setStatus(text, kind) {
+  const el = $("#status"); el.hidden = !text; el.textContent = text || ""; el.dataset.kind = kind || "";
+}
+function escapeHtml(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+
+/* ── GitHub: the person's branch is the store ─────────────────────────── */
+async function gh(path, opts = {}) {
+  const r = await fetch("https://api.github.com" + path, { ...opts, headers: {
+    "Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28",
+    ...(state.token ? { "Authorization": "Bearer " + state.token } : {}),
+    ...(opts.body ? { "Content-Type": "application/json" } : {}) } });
+  if (!r.ok) { const e = new Error(`GitHub answered ${r.status}`); e.status = r.status; throw e; }
+  return r.status === 204 ? null : r.json();
+}
+function toBase64(s) {
+  const bytes = new TextEncoder().encode(s);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+function fromBase64(b) {
+  const bin = atob(b.replace(/\s/g, ""));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+const contents = p => `/repos/${state.site.repo}/contents/${p}`;
+async function readFile(p) {
+  try {
+    const f = await gh(contents(p) + "?ref=" + encodeURIComponent(state.site.branch));
+    return { data: JSON.parse(fromBase64(f.content)), sha: f.sha };
+  } catch (e) { if (e.status === 404) return null; throw e; }
+}
+/* Write one file on the person's branch; a stale sha (someone, or another
+   tab, wrote it since) is read again once. */
+async function writeFile(p, data, message, sha) {
+  const body = d => JSON.stringify({ message, branch: state.site.branch,
+    content: toBase64(JSON.stringify(d, null, 1) + "\n"), ...(sha ? { sha } : {}) });
+  try { return await gh(contents(p), { method: "PUT", body: body(data) }); }
+  catch (e) {
+    if (e.status !== 409 && e.status !== 422) throw e;
+    sha = (await readFile(p) || {}).sha;
+    return await gh(contents(p), { method: "PUT", body: body(data) });
+  }
+}
+/* The inbox: every page saved here and not yet sent. */
+async function loadInbox() {
+  state.inbox = {};
+  let list;
+  try { list = await gh(contents("desk/inbox") + "?ref=" + encodeURIComponent(state.site.branch)); }
+  catch (e) { if (e.status === 404) return; throw e; }
+  await Promise.all(list.filter(f => f.name.endsWith(".json")).map(async f => {
+    const got = await readFile("desk/inbox/" + f.name);
+    if (got) state.inbox[f.name.slice(0, -5)] = { row: got.data, sha: got.sha };
+  }));
+}
+
+/* The palette: the engine's markup (the render table's constructs) and the
+   book's own notation. */
+const MARKUP = [
+  ["new line", "Start a new line within the paragraph (or press Shift+Enter)", "<br>\n", ""],
+  ["B", "Bold", "'''", "'''"], ["I", "Italic", "''", "''"], ["SC", "Small capitals", "{{sc|", "}}"],
+  ["sup", "Superscript", "<sup>", "</sup>"], ["small", "Smaller type", "{{smaller|", "}}"],
+  ["block", "Smaller type, set off", "{{smaller block|", "}}"],
+  ["right", "Right-aligned (a quotation's source)", "{{right|", "}}"], ["c", "Centred (a caption)", "{{c|", "}}"],
+  ["poem", "Verse: select the lines and press it, one printed line per line (also any list set line by line). For a staggered line, {{gap}} at its start.", "<poem>", "</poem>"],
+  ["centre block", "A centred block, e.g. verse: wrap the <poem> in it", "{{block center|", "}}"],
+  ["indent", "Indent: put it at the start of a line set in (2 ems; {{gap|1em}}, {{gap|4em}} … for other widths). Spaces typed at the start of a line do not show.", "{{gap}}", ""],
+];
+const MARKUP_KEY = { "new line": "br", SC: "sc", sup: "sup", small: "smaller", block: "smaller block", right: "right", c: "c",
+                     poem: "poem", "centre block": "block center", indent: "gap" };
+let lastField = null;
+function buildPalette() {
+  const pal = $("#palette"); pal.textContent = "";
+  const add = (label, keys, makeBtn) => {
+    const g = document.createElement("div"); g.className = "group";
+    const s = document.createElement("span"); s.textContent = label;
+    const row = document.createElement("div"); row.className = "keys";
+    keys.forEach(k => row.appendChild(makeBtn(k)));
+    g.append(s, row); pal.appendChild(g);
+  };
+  add("Markup", MARKUP.filter(m => m[0] === "B" || m[0] === "I" || state.desk.table[MARKUP_KEY[m[0]]]),
+    ([label, title, open, close]) => {
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "mk"; b.textContent = label; b.title = title;
+      b.addEventListener("mousedown", e => e.preventDefault());
+      b.addEventListener("click", () => wrap(open, close));
+      return b;
+    });
+  const key = k => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = k.shown; b.title = k.title;
+    b.addEventListener("mousedown", e => e.preventDefault());
+    b.addEventListener("click", () => insert(k.insert));
+    return b;
+  };
+  for (const g of state.desk.notation) {
+    add(g.label, g.symbols.map(s => ({ shown: s.symbol, insert: s.symbol,
+      title: (s.as_in ? "as in " + s.as_in : s.meaning || "") + (s.uncertain ? " (to confirm against the page)" : "") })), key);
+  }
+  add("Quotes", [["“", "Opening quotation mark"], ["”", "Closing quotation mark"],
+                 ["‘", "Opening single quotation mark"], ["’", "Apostrophe, or closing single quotation mark (don’t)"]]
+    .map(([c, t]) => ({ shown: c, insert: c, title: t })), key);
+  add("Combining", COMBINING.map(c => ({ shown: "◌" + c, insert: c, title: describe(c) })), key);
+}
+function field() { return lastField && !lastField.readOnly ? lastField : null; }
+function insert(text) {
+  const t = field(); if (!t) return;
+  const { selectionStart: a, selectionEnd: b, value } = t;
+  t.value = value.slice(0, a) + text + value.slice(b);
+  t.selectionStart = t.selectionEnd = a + text.length;
+  t.focus(); t.dispatchEvent(new Event("input"));
+}
+function wrap(open, close) {
+  const t = field(); if (!t) return;
+  const { selectionStart: a, selectionEnd: b, value } = t;
+  t.value = value.slice(0, a) + open + value.slice(a, b) + close + value.slice(b);
+  t.selectionStart = a + open.length; t.selectionEnd = b + open.length;
+  t.focus(); t.dispatchEvent(new Event("input"));
+}
+
+function page() { return state.desk.pages.find(p => p.id === $("#pagePick").value) || state.desk.pages[0]; }
+function current() { return { head: $("#headInput").value, text: $("#text").value }; }
+/* A page's text as it stands: saved here and not yet sent, else as the
+   branch had it when the desk was built. */
+function stored(pg) {
+  const s = state.inbox[pg.id];
+  return s ? { head: s.row.head ?? "", text: s.row.text ?? "" } : { head: pg.head, text: pg.text };
+}
+function isChecked(pg) { const s = state.inbox[pg.id]; return s ? s.row.status === "checked" : pg.checked; }
+function isDirty(pg) {
+  const dr = state.drafts[pg.id]; if (!dr) return false;
+  const s = stored(pg); return dr.head !== s.head || dr.text !== s.text;
+}
+
+/* The reader's view of the page: its running head, then desk_render.js over
+   the engine's table, the page's figures shown from the desk's copies. */
+function headHtml(src) {
+  const m = src.trim().match(/^\{\{\s*RunningHeader\s*\|([^{}]*)\}\}$/i);
+  if (!src.trim()) return "";
+  if (!m) return `<div class="rh"><span class="leak">${escapeHtml(src)}</span></div>`;
+  const [l = "", c = "", r = ""] = m[1].split("|").map(x => escapeHtml(x.trim()));
+  return `<div class="rh"><span>${l}</span><span>${c}</span><span>${r}</span></div>`;
+}
+function paint() {
+  const pg = page(); if (!pg) return;
+  const { head, text } = current();
+  const { html, leaks } = DeskRender.render(text, state.desk.table, pg.figures);
+  let out = html;
+  const tokens = [...new Set(leaks.filter(l => !l.includes(" ")))];
+  for (const l of tokens) out = out.split(escapeHtml(l)).join(`<span class="leak" title="Not in the markup the edition renders">${escapeHtml(l)}</span>`);
+  const box = $("#render");
+  // the page's first paragraph as a <p> like the rest (the render sets <p>
+  // only between paragraphs), so an entry opening the page hangs too
+  box.innerHTML = headHtml(head) + "<p>" + out;
+  entries(box);
+  sized(box);
+  state.anchors = null;
+  markFlags(box, pg.flags || []);
+  paintIssues(pg, leaks);
+}
+/* An entry is a paragraph opening with its headword in bold; a sense opens
+   with its number in bold, which is no headword (the book's
+   own pattern, `DeskBook.sense_number`, sent in site.json).  Each entry is marked to hang. */
+function entries(box) {
+  if (!state.site.sense_number) return;
+  const sense = new RegExp("^(?:" + state.site.sense_number + ")$");
+  for (const p of box.querySelectorAll(":scope > p")) {
+    let first = p.firstChild;
+    while (first && first.nodeType === Node.TEXT_NODE && !first.data.trim()) first = first.nextSibling;
+    if (first && first.nodeName === "B" && !sense.test(first.textContent.trim())) p.classList.add("entry");
+  }
+}
+/* A paragraph holding small type in its line: everything in it that is not
+   small is wrapped to keep the full-size spacing (the CSS at p.sized). */
+const SMALL = 'span[style*="font-size:83%"]';
+function sized(box) {
+  for (const p of box.querySelectorAll(":scope > p")) {
+    if (!p.querySelector(":scope > " + SMALL)) continue;
+    p.classList.add("sized");
+    for (const n of [...p.childNodes]) {
+      if (n.nodeType === Node.ELEMENT_NODE && n.matches(SMALL)) continue;
+      if (n.nodeType === Node.TEXT_NODE && !n.data.trim()) continue;
+      const full = document.createElement("span");
+      full.className = "full";
+      p.insertBefore(full, n); full.appendChild(n);
+    }
+  }
+}
+function schedulePaint() { clearTimeout(state.renderTimer); state.renderTimer = setTimeout(paint, 150); }
+
+/* Highlight each flagged word in the reader's view (its first occurrence). */
+function markFlags(box, flags) {
+  for (const f of flags) {
+    const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.parentElement.closest("mark")) continue;
+      const i = n.data.indexOf(f.text);
+      if (i < 0) continue;
+      const hit = n.splitText(i); hit.splitText(f.text.length);
+      const m = document.createElement("mark"); m.title = f.reason;
+      hit.parentNode.replaceChild(m, hit); m.appendChild(hit);
+      break;
+    }
+  }
+}
+
+/* Find a piece of text in the wikitext: select it and scroll to it. */
+function findInText(needle) {
+  const ta = $("#text");
+  let at = ta.value.indexOf(needle, ta.selectionEnd);
+  if (at < 0) at = ta.value.indexOf(needle);
+  if (at < 0) { setStatus("Not found in the wikitext as it stands now.", ""); return; }
+  setStatus("", "");
+  ta.focus(); ta.setSelectionRange(at, at + needle.length);
+  const line = ta.value.slice(0, at).split("\n").length;
+  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 26;
+  const cols = Math.max(20, Math.floor(ta.clientWidth / 9));
+  const wrapped = ta.value.slice(0, at).split("\n").reduce((k, l) => k + Math.max(1, Math.ceil(l.length / cols)), 0);
+  ta.scrollTop = Math.max(0, (Math.max(line, wrapped) - 4) * lh);
+}
+
+function paintIssues(pg, leaks) {
+  const ul = $("#issues"); ul.textContent = "";
+  for (const n of pg.notes || []) {
+    const li = document.createElement("li"); li.className = "note"; li.textContent = n; ul.appendChild(li);
+  }
+  for (const f of pg.flags || []) {
+    const li = document.createElement("li"), b = document.createElement("button");
+    b.type = "button";
+    const w = document.createElement("b"); w.textContent = f.text;
+    b.append("⚑ ", w, " — " + f.reason);
+    b.addEventListener("click", () => findInText(f.text));
+    li.appendChild(b); ul.appendChild(li);
+  }
+  const lines = [...new Set(leaks.filter(l => l.includes(" ")))];
+  const marks = [...new Set(leaks.filter(l => !l.includes(" ")))];
+  if (marks.length) {
+    const li = document.createElement("li"); li.className = "note";
+    li.textContent = `Markup the edition does not render (${marks.join("  ")}) is shown in red in the reader's view.`;
+    ul.appendChild(li);
+  }
+  for (const l of lines) {
+    const li = document.createElement("li"); li.className = "leak";
+    const b = document.createElement("button"); b.type = "button";
+    const w = document.createElement("b"); w.textContent = l.length > 90 ? l.slice(0, 90) + "…" : l;
+    b.append("Markup the edition reads otherwise: ", w);
+    b.addEventListener("click", () => findInText(l.length > 60 ? l.slice(0, 60) : l));
+    li.appendChild(b); ul.appendChild(li);
+  }
+}
+
+function refreshPicker() {
+  const pick = $("#pagePick");
+  for (const o of pick.options) {
+    const pg = state.desk.pages.find(p => p.id === o.value);
+    const n = (pg.flags || []).length;
+    o.textContent = (isChecked(pg) ? "✓ " : "") + pg.label + (n ? ` — ${n} flagged` : "")
+      + (isDirty(pg) ? " (unsaved)" : state.inbox[pg.id] ? " (saved)" : "");
+  }
+  const i = pick.selectedIndex;
+  $("#prevPage").disabled = i <= 0; $("#nextPage").disabled = i >= pick.options.length - 1;
+}
+function refreshProgress() {
+  const pages = state.desk.pages, done = pages.filter(isChecked).length;
+  $("#progressText").textContent = `${done} of ${pages.length} pages checked` +
+    (state.site.waiting > pages.length ? ` (${state.site.waiting} waiting in all)` : "");
+  $("#meterFill").style.width = (pages.length ? 100 * done / pages.length : 0) + "%";
+}
+
+function refreshState() {
+  const pg = page();
+  if (!pg) { refreshProgress(); return; }
+  const writable = state.canPush && !state.busy;
+  $("#text").readOnly = !writable; $("#headInput").readOnly = !writable;
+  const dirty = isDirty(pg), s = state.inbox[pg.id];
+  const st = !state.canPush ? "readonly" : dirty ? "dirty" : isChecked(pg) ? "checked" : s ? "edited" : "unchecked";
+  const chip = $("#chip");
+  chip.dataset.s = st;
+  chip.textContent = { readonly: "sign in to save", dirty: "unsaved", checked: s ? "checked, not sent yet" : "page checked",
+                       edited: "saved, not checked", unchecked: "not checked" }[st];
+  $("#desk").dataset.state = st;
+  $("#saveBtn").disabled = !writable || !dirty;
+  $("#checkBtn").disabled = !writable || (st === "checked" && !dirty);
+  const cur = current();
+  $("#revertBtn").disabled = !writable || (cur.text === pg.text && cur.head === pg.head);
+  $("#sendBtn").hidden = !state.canPush;
+  $("#sendBtn").disabled = state.busy;
+  $("#by").textContent = s && s.row.updated_at ? `Saved ${new Date(s.row.updated_at).toLocaleString()}` : "";
+  refreshPicker(); refreshProgress();
+}
+
+function showPage() {
+  const pg = page();
+  if (!pg) {
+    setStatus("No pages waiting for you. When more are transcribed, press Send to fetch them.", "");
+    refreshState(); return;
+  }
+  const img = $("#scanImg"); img.src = pg.img; img.alt = "Scan of " + pg.label;
+  buildCols(pg);
+  $("#scanBox").scrollTop = 0; $("#scanBox").scrollLeft = 0;
+  const v = state.drafts[pg.id] || stored(pg);
+  $("#headInput").value = v.head; $("#text").value = v.text;
+  $("#text").scrollTop = 0; $(".reader-pane .pane-body").scrollTop = 0;
+  paint(); refreshState();
+  try { localStorage.setItem("@@KEY@@-desk-page-" + state.site.person, pg.id); } catch (e) {}
+}
+
+function edited() {
+  const pg = page(), cur = current(), s = stored(pg);
+  if (cur.head === s.head && cur.text === s.text) delete state.drafts[pg.id];
+  else state.drafts[pg.id] = cur;
+  schedulePaint(); refreshState();
+}
+
+async function save(check) {
+  const pg = page(); if (!pg || !state.canPush || state.busy) return;
+  const cur = current(), at = new Date().toISOString();
+  const row = { head: cur.head, text: cur.text, status: check ? "checked" : "unchecked",
+                owner: state.site.person, updated_by: state.login, updated_at: at };
+  state.busy = true; refreshState(); setStatus("Saving…", "");
+  try {
+    const res = await writeFile(`desk/inbox/${pg.id}.json`, row,
+      `desk: ${pg.label} ${check ? "checked" : "saved"} (${state.login})`, (state.inbox[pg.id] || {}).sha);
+    state.inbox[pg.id] = { row, sha: res.content.sha };
+    delete state.drafts[pg.id];
+    setStatus(check ? "Saved, and the page is marked checked." : "Saved.", "");
+    state.busy = false;
+    if (check) advance(pg);
+  } catch (e) {
+    setStatus(`Could not save (${e.message}). Your text is still in the box; try again.`, "warn");
+  }
+  state.busy = false; refreshState();
+}
+
+/* After a page is checked: on to the next page not yet checked (after this
+   one, else from the start), its panes brought to the top of the window,
+   under the palette — the proofreader need not scroll up to Next and back
+   down (alaemmle, 2026-12-02).  Every page checked: stay, and say so. */
+function advance(from) {
+  const pages = state.desk.pages, i = pages.indexOf(from);
+  const next = pages.slice(i + 1).find(p => !isChecked(p)) || pages.slice(0, i).find(p => !isChecked(p));
+  if (!next) {
+    setStatus("Saved, and the page is marked checked. Every page is checked: press Send checked pages and get more.", "");
+    return;
+  }
+  $("#pagePick").value = next.id; showPage();
+  setStatus(`Saved, and ${from.label} is marked checked. Now on ${next.label}.`, "");
+  const top = $("#desk").getBoundingClientRect().top + window.scrollY - $(".palette").offsetHeight - 8;
+  window.scrollTo({ top: Math.max(0, top) });
+}
+
+function revert() {
+  const pg = page(); if (!pg) return;
+  $("#headInput").value = pg.head; $("#text").value = pg.text;
+  edited();
+}
+
+function step(k) {
+  const pick = $("#pagePick"), i = pick.selectedIndex + k;
+  if (i < 0 || i >= pick.options.length) return;
+  pick.selectedIndex = i; showPage();
+}
+
+/* ── The scan as one column ───────────────────────────────────────────────
+   Each region (wikikit.scan.desk.scan_columns: the running head, each column
+   whole) a window on the one scan, stacked; Fit sets a column the pane's
+   width.  A page without regions shows as printed. */
+function buildCols(pg) {
+  const cols = $("#scanCols"); cols.textContent = "";
+  const regions = pg.columns || [], [W, H] = pg.size || [0, 0];
+  const can = regions.length > 0 && W > 0;
+  $("#views").hidden = !can;
+  $("#scanBox").dataset.view = can ? state.view : "page";
+  if (!can) return;
+  for (const [x0, y0, x1, y1] of regions) {
+    const w = x1 - x0, h = y1 - y0, d = document.createElement("div");
+    d.style.aspectRatio = `${w} / ${h}`;
+    d.style.backgroundImage = `url("${pg.img}")`;
+    d.style.backgroundSize = `${100 * W / w}% auto`;
+    d.style.backgroundPosition = `${W > w ? 100 * x0 / (W - w) : 0}% ${H > h ? 100 * y0 / (H - h) : 0}%`;
+    d.dataset.w = w;
+    cols.appendChild(d);
+  }
+}
+function setView(v) {
+  state.view = v;
+  try { localStorage.setItem("@@KEY@@-desk-view", v); } catch (e) {}
+  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.view === v)));
+  const pg = page(); if (pg) buildCols(pg);
+  state.anchors = null;
+}
+
+/* ── Scrolling together ───────────────────────────────────────────────────
+   The three panes share one measure: a place in the wikitext.  Anchors tie
+   it to each pane — every bold run ('''…''', a headword or a sense's number)
+   to its <b> in the reader's view, matched in order by its letters; every
+   strip the model read (its opening words, column_anchors) to its top in the
+   stacked scan — and between anchors the place is interpolated.  The pane
+   being scrolled leads; the others follow, at a line a third of the way down. */
+const LEAD = 0.3;
+function letters(s) { return s.replace(/<[^>]*>/g, "").replace(/\{\{[^|{}]*\|/g, "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, ""); }
+function textYs(ta, positions) {
+  // where each position falls in the textarea, measured on a copy of it
+  const cs = getComputedStyle(ta), m = document.createElement("div");
+  for (const p of ["fontFamily", "fontSize", "fontWeight", "lineHeight", "letterSpacing", "paddingTop", "paddingRight",
+                   "paddingBottom", "paddingLeft", "borderTopWidth", "borderRightWidth", "borderBottomWidth",
+                   "borderLeftWidth", "boxSizing", "tabSize", "wordSpacing"]) m.style[p] = cs[p];
+  Object.assign(m.style, { position: "absolute", visibility: "hidden", top: "0", left: "-9999px",
+    whiteSpace: "pre-wrap", overflowWrap: "break-word", borderStyle: "solid", width: ta.offsetWidth + "px" });
+  const text = ta.value, marks = [];
+  let last = 0;
+  for (const p of positions) {
+    m.appendChild(document.createTextNode(text.slice(last, p)));
+    const s = document.createElement("span"); s.textContent = "​"; m.appendChild(s); marks.push(s);
+    last = p;
+  }
+  m.appendChild(document.createTextNode(text.slice(last)));
+  document.body.appendChild(m);
+  const ys = marks.map(s => s.offsetTop);
+  m.remove();
+  return ys;
+}
+function anchors() {
+  if (state.anchors) return state.anchors;
+  const pg = page(), ta = $("#text"), text = ta.value, rp = $(".reader-pane .pane-body"), sb = $("#scanBox");
+  // bold runs, paired with the reader's <b> in order
+  const src = [...text.matchAll(/'''(?!')(.+?)'''/g)].map(m => ({ pos: m.index, key: letters(m[1]) })).filter(a => a.key);
+  const top = rp.getBoundingClientRect().top - rp.scrollTop;
+  const shown = [...$("#render").querySelectorAll("b, strong")].map(b => ({ key: letters(b.textContent), y: b.getBoundingClientRect().top - top }));
+  const bold = [];
+  let j = 0;
+  for (const a of src) {
+    for (let k = j; k < Math.min(shown.length, j + 8); k++) {
+      if (shown[k].key === a.key) { bold.push({ pos: a.pos, ry: shown[k].y }); j = k + 1; break; }
+    }
+  }
+  // strips, by their opening words, in order
+  const strips = [], cols = $("#scanCols").children;
+  if (sb.dataset.view === "cols") {
+    let at = 0;
+    for (const a of pg.column_anchors || []) {
+      const i = text.indexOf(a.text, at), d = cols[a.region];
+      if (i < 0 || !d) continue;
+      strips.push({ pos: i, sy: d.offsetTop + a.y * d.clientWidth / Number(d.dataset.w) });
+      at = i + a.text.length;
+    }
+  }
+  const positions = [...new Set([...bold.map(b => b.pos), ...strips.map(s => s.pos)])].sort((a, b) => a - b);
+  const ys = textYs(ta, positions), ty = new Map(positions.map((p, i) => [p, ys[i]]));
+  const end = text.length;
+  const list = (pairs, el) => {
+    // (position, y), both rising: an anchor out of step with the last is dropped
+    const out = [{ pos: 0, y: 0 }];
+    for (const [pos, y] of pairs.sort((a, b) => a[0] - b[0])) if (pos > out.at(-1).pos && y > out.at(-1).y) out.push({ pos, y });
+    const far = el.scrollHeight;
+    if (end > out.at(-1).pos && far > out.at(-1).y) out.push({ pos: end, y: far });
+    return out;
+  };
+  state.anchors = {
+    text: list(positions.map(p => [p, ty.get(p)]), ta),
+    render: list(bold.map(b => [b.pos, b.ry]), rp),
+    scan: sb.dataset.view === "cols" ? list(strips.map(s => [s.pos, s.sy]), sb) : null,
+  };
+  return state.anchors;
+}
+function across(list, from, to, v) {
+  // interpolate v, a value of `from`, to the value of `to`, along the anchors
+  let i = 0;
+  while (i < list.length - 2 && list[i + 1][from] <= v) i++;
+  const a = list[i], b = list[i + 1] || a;
+  const f = b[from] === a[from] ? 0 : Math.max(0, Math.min(1, (v - a[from]) / (b[from] - a[from])));
+  return a[to] + f * (b[to] - a[to]);
+}
+function panes() {
+  return { text: $("#text"), render: $(".reader-pane .pane-body"), scan: $("#scanBox") };
+}
+function follow(lead) {
+  if (!state.lock) return;
+  const el = panes()[lead], a = anchors();
+  if (!a[lead] || Math.abs(el.scrollTop - (el._set ?? -99)) < 2) return;   // ours, not the reader's
+  const pos = across(a[lead], "y", "pos", el.scrollTop + el.clientHeight * LEAD);
+  for (const [name, other] of Object.entries(panes())) {
+    if (name === lead || !a[name]) continue;
+    const y = Math.max(0, across(a[name], "pos", "y", pos) - other.clientHeight * LEAD);
+    other.scrollTop = y; other._set = other.scrollTop;
+  }
+  el._set = undefined;
+}
+function setLock(on) {
+  state.lock = on;
+  try { localStorage.setItem("@@KEY@@-desk-lock", on ? "1" : ""); } catch (e) {}
+  $("#lockBtn").setAttribute("aria-pressed", String(on));
+  state.anchors = null;
+}
+
+/* Which volume the desk begins with: the person's own choice, saved to their
+   branch as desk/prefs.json and read when the desk is next built (at Send):
+   their pages of that volume first, then the rest in the book's order. */
+function buildVolumes() {
+  const vols = state.site.volumes || {}, keys = Object.keys(vols).map(Number).sort((a, b) => a - b);
+  $("#volWrap").hidden = keys.length < 2;
+  const pick = $("#volPick"); pick.textContent = "";
+  for (const v of keys) {
+    const o = document.createElement("option");
+    o.value = v; o.textContent = `Vol. ${v} (${vols[v]} waiting)`;
+    pick.appendChild(o);
+  }
+  pick.value = state.site.first_volume ?? keys[0];
+}
+async function chooseVolume() {
+  const v = Number($("#volPick").value);
+  if (!state.canPush) { setStatus("Sign in to choose where your desk starts.", "warn"); return; }
+  try {
+    const old = await readFile("desk/prefs.json");
+    await writeFile("desk/prefs.json", { ...(old ? old.data : {}), volume: v },
+      `desk: start from vol. ${v} (${state.login})`, old && old.sha);
+    setStatus(`Saved. Your desk starts from vol. ${v} the next time it is rebuilt: press Send checked pages and get more (with or without checked pages).`, "");
+  } catch (e) {
+    setStatus(`Could not save your choice (${e.message}). Try again.`, "warn");
+  }
+}
+
+/* Send: commit desk/send.json; the workflow applies the inbox and rebuilds
+   this desk, and site.json then names this send.  Asked once to confirm. */
+async function send() {
+  const b = $("#sendBtn");
+  if (state.desk.pages.some(isDirty)) { setStatus("Save or undo your unsaved edits first.", "warn"); return; }
+  const n = Object.values(state.inbox).filter(s => s.row.status === "checked").length;
+  if (!confirm(`Send ${n} checked page${n === 1 ? "" : "s"} into the book, and rebuild the desk with your next pages?\n\nIt takes a few minutes; the desk reloads itself when it is ready.`)) return;
+  b.textContent = "Sending…";
+  const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  state.busy = true; refreshState();
+  try {
+    const old = await readFile("desk/send.json");
+    await writeFile("desk/send.json", { id, at: new Date().toISOString(), by: state.login, person: state.site.person },
+      `desk: send (${state.login})`, old && old.sha);
+  } catch (e) {
+    state.busy = false; b.textContent = "Send checked pages and get more"; refreshState();
+    setStatus(`Could not send (${e.message}). Try again.`, "warn"); return;
+  }
+  const started = Date.now();
+  const actions = `https://github.com/${state.site.repo}/actions`;
+  const tick = async () => {
+    const mins = Math.floor((Date.now() - started) / 60000);
+    setStatus(`Sent. Rebuilding your desk… (${mins} min so far; it usually takes a few). You can watch it at ${actions}`, "");
+    try {
+      const s = await (await fetch(`site.json?v=${Date.now()}`, { cache: "no-store" })).json();
+      if (s.send_id === id) { location.reload(); return; }
+    } catch (e) {}
+    if (Date.now() - started > 30 * 60000) {
+      setStatus(`The desk has not been rebuilt after 30 minutes. Look at ${actions} for what went wrong; your saved pages are safe on your branch.`, "warn");
+      return;
+    }
+    setTimeout(tick, 15000);
+  };
+  tick();
+}
+
+async function signIn(token) {
+  state.token = token;
+  try {
+    const [me, repo] = await Promise.all([gh("/user"), gh("/repos/" + state.site.repo)]);
+    state.login = me.login; state.canPush = !!(repo.permissions && repo.permissions.push);
+  } catch (e) {
+    state.token = null; state.login = null; state.canPush = false;
+    setStatus(e.status === 401 ? "GitHub did not accept that token. Make a new one and paste it again." :
+              `Could not reach GitHub (${e.message}). Reload to try again.`, "warn");
+    return false;
+  }
+  if (!state.canPush) setStatus(`${state.login} cannot write to ${state.site.repo}. Ask its owner to add you as a collaborator.`, "warn");
+  try { localStorage.setItem(TOKEN_KEY, token); } catch (e) {}
+  $("#signin").hidden = true; $("#who").hidden = false; $("#whoName").textContent = state.login;
+  try { await loadInbox(); }
+  catch (e) { setStatus(`Could not read your saved pages (${e.message}). Reload to try again.`, "warn"); }
+  return true;
+}
+function signOut() {
+  if (state.desk.pages.some(isDirty)) { setStatus("Save or undo your unsaved edits first.", "warn"); return; }
+  try { localStorage.removeItem(TOKEN_KEY); } catch (e) {}
+  state.token = null; state.login = null; state.canPush = false; state.inbox = {};
+  $("#who").hidden = true; $("#signin").hidden = false;
+  showPage();
+}
+
+async function start() {
+  try {
+    const v = Date.now();
+    state.site = await (await fetch(`site.json?v=${v}`, { cache: "no-store" })).json();
+    state.desk = await (await fetch(`desk.json?v=${v}`, { cache: "no-store" })).json();
+  } catch (e) {
+    setStatus("Could not load the desk's pages. Reload the page.", "warn");
+    return;
+  }
+  document.title = `@@NAME@@ Proofreading Desk — ${state.site.person}`;
+  $("#repoName").textContent = state.site.repo;
+  const pick = $("#pagePick");
+  for (const p of state.desk.pages) { const o = document.createElement("option"); o.value = p.id; pick.appendChild(o); }
+  try {
+    const last = localStorage.getItem("@@KEY@@-desk-page-" + state.site.person);
+    if (last && state.desk.pages.some(p => p.id === last)) pick.value = last;
+  } catch (e) {}
+  pick.addEventListener("change", showPage);
+  $("#prevPage").addEventListener("click", () => step(-1));
+  $("#nextPage").addEventListener("click", () => step(1));
+  $("#saveBtn").addEventListener("click", () => save(false));
+  $("#checkBtn").addEventListener("click", () => save(true));
+  $("#revertBtn").addEventListener("click", revert);
+  $("#sendBtn").addEventListener("click", send);
+  buildVolumes();
+  $("#volPick").addEventListener("change", chooseVolume);
+  $("#signOut").addEventListener("click", signOut);
+  $("#tokenSave").addEventListener("click", async () => {
+    const t = $("#tokenInput").value.trim(); if (!t) return;
+    $("#tokenInput").value = "";
+    if (await signIn(t)) { setStatus("", ""); showPage(); }
+  });
+  for (const el of [$("#text"), $("#headInput")]) {
+    el.addEventListener("focus", () => { lastField = el; });
+    el.addEventListener("input", edited);
+  }
+  const ta = $("#text");
+  const inspect = () => {
+    const box = $("#inspect"); box.textContent = "";
+    const g = graphemeAt(ta.value, ta.selectionStart);
+    if (!g.trim()) return;
+    const b = document.createElement("b"); b.textContent = g;
+    box.append("At cursor: ", b, " " + describe(g));
+  };
+  ["keyup", "click", "select"].forEach(ev => ta.addEventListener(ev, inspect));
+  ta.addEventListener("keydown", e => {
+    if (e.key === "Enter" && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); insert("<br>\n"); }
+  });
+  document.querySelectorAll("[data-zoom]").forEach(b => b.addEventListener("click", () => {
+    const box = $("#scanBox"), old = parseFloat(getComputedStyle(box).getPropertyValue("--zoom")) || 1;
+    const z = parseFloat(b.dataset.zoom);
+    const fx = (box.scrollLeft + box.clientWidth / 2) / old, fy = (box.scrollTop + box.clientHeight / 2) / old;
+    box.style.setProperty("--zoom", z);
+    box.scrollLeft = fx * z - box.clientWidth / 2; box.scrollTop = fy * z - box.clientHeight / 2;
+    document.querySelectorAll("[data-zoom]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+    state.anchors = null;
+  }));
+  try {
+    state.view = localStorage.getItem("@@KEY@@-desk-view") === "page" ? "page" : "cols";
+    state.lock = !!localStorage.getItem("@@KEY@@-desk-lock");
+  } catch (e) {}
+  setView(state.view); setLock(state.lock);
+  document.querySelectorAll("[data-view]").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+  $("#lockBtn").addEventListener("click", () => setLock(!state.lock));
+  for (const [name, el] of Object.entries(panes())) {
+    let queued = false;
+    el.addEventListener("scroll", () => {
+      if (queued) return; queued = true;
+      requestAnimationFrame(() => { queued = false; follow(name); });
+    }, { passive: true });
+  }
+  // what moves the anchors: the text edited (paint follows), the panes resized, a figure loaded
+  ta.addEventListener("input", () => { state.anchors = null; });
+  window.addEventListener("resize", () => { state.anchors = null; });
+  $("#render").addEventListener("load", () => { state.anchors = null; }, true);
+  window.addEventListener("beforeunload", e => {
+    if (state.desk.pages.some(isDirty)) { e.preventDefault(); e.returnValue = ""; }
+  });
+  buildPalette();
+  let token = null;
+  try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
+  if (!token || !(await signIn(token))) $("#signin").hidden = false;
+  showPage();
+}
+start();
+</script>
