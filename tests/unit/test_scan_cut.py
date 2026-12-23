@@ -194,8 +194,10 @@ def test_declared_columns_are_cut_at_their_division_not_beside_the_leaders():
     found = plan(list_page(title=False), [], angle=0.0)
     assert len(_columns_of(found)) > 2                               # the ink alone is misled
     p = plan(list_page(title=False), [], angle=0.0, n_columns=2)
-    (a0, a1), (b0, b1) = _columns_of(p)
-    assert 880 - 140 <= a1 == b0 <= 920                             # in the white between them
+    first, second = ([i.box for i in p.items if i.column == n] for n in (1, 2))
+    assert first and second and {i.column for i in p.items if i.column} == {1, 2}
+    # in the white between them, each strip to its own piece of the tilted rule
+    assert all(880 - 140 <= box[2] <= 920 for box in first) and all(880 - 140 <= box[0] <= 920 for box in second)
 
 
 def test_one_declared_column_is_the_whole_width():
@@ -629,3 +631,105 @@ def test_a_figure_alone_across_its_lines_is_not_inset():
     dark[:] = False
     dark[200:800, 20:950] = True                  # the drawing: wider than its box
     assert inset_side(dark, column, (20, 200, 800, 800)) is None
+
+
+def boxes(p):
+    return [(i.kind, i.name, i.column, i.box) for i in p.items]
+
+
+def test_dark_paper_is_cut_as_white_paper_is():
+    # a gathering of the Anthon on brown paper, bare paper as dark as INK
+    # itself (leaf 1026 had no head, and its gutter 270 px into column 2)
+    white = page()
+    grey = np.asarray(white).astype(float)
+    grain = np.random.default_rng(515).normal(0, 3, grey.shape)
+    brown = np.clip(grey / 255 * 105 + 40 + grain, 0, 255)            # type 40, paper 145
+    brown = Image.fromarray(brown.astype(np.uint8))
+    assert (np.asarray(brown) < INK).mean() > 0.6                     # the paper is "ink"
+    a, b = plan(white, [], angle=0.0), plan(brown, [], angle=0.0)
+    assert [i[:3] for i in boxes(a)] == [i[:3] for i in boxes(b)]
+    for i, j in zip(a.items, b.items):
+        assert max(abs(m - n) for m, n in zip(i.box, j.box)) <= 6, (i, j)
+
+
+def test_light_paper_is_measured_as_scanned():
+    from wikikit.scan.cut import PAPER, levels
+    grey = np.minimum(np.asarray(page()), PAPER + 5)
+    assert (levels(Image.fromarray(grey)) == grey).all()
+
+
+def test_a_woodcut_is_not_dark_paper():
+    # a block filled with ink, wider than any line: it stays ink
+    from wikikit.scan.cut import levels
+    im = page(figures=[(100, 900, 560, 1300)])
+    ImageDraw.Draw(im).rectangle((140, 940, 260, 1060), fill=60)
+    assert (levels(im)[945:1055, 145:255] < INK).all()
+
+
+def test_a_column_whose_lines_rise_is_still_cut_between_them():
+    # lines curling up 8 px over the last fifth of the column: no row is
+    # white, and none under 2% (Anthon leaves 274, 1018, 1024: a column
+    # never cut, and never read)
+    from wikikit.scan.cut import strips
+    d = np.zeros((2400, 1000), dtype=bool)
+    rng = np.random.default_rng(274)
+    rise = [0] * 16 + [4, 8, 12, 16]
+    for y in range(20, 2360, LEAD):
+        for k, up in enumerate(rise):                                 # twentieths of the width
+            x = k * 50 + np.nonzero(rng.random(50) < 0.6)[0]
+            d[y - up:y - up + LINE, x] = True
+    ink = d.sum(axis=1)
+    assert ink[40:2300].min() > 20
+    out = strips(d, 0, 2400, 0, 1000, max_h=500)
+    assert max(e - s for s, e in out) <= 500
+    for _, e in out[:-1]:                                             # between lines, where they are level
+        assert not d[e, :800].any(), e
+
+
+def ruled(lean):
+    """Two columns, a printed rule between them `lean` px further right at
+    the head of the page than at its foot, the type following it."""
+    im = Image.new("L", (1300, 2400), 235)
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng(91)
+    at = lambda y: 650 + round(lean * (0.5 - y / 2400))               # noqa: E731
+    for y in range(TOP, 2280, LEAD):
+        for x0, x1 in ((60, at(y) - 20), (at(y) + 20, 1240)):
+            wx = x0
+            while wx < x1:
+                ww = int(rng.integers(25, 90))
+                d.rectangle((wx, y, x1 if x1 - wx - ww < 40 else wx + ww, y + LINE), fill=0)
+                wx = x1 if x1 - wx - ww < 40 else wx + ww + int(rng.integers(8, 16))
+    d.line((at(TOP - 10), TOP - 10, at(2300), 2300), fill=0, width=3)
+    d.rectangle((200, 60, 400, 60 + LINE), fill=0)
+    d.rectangle((850, 60, 1050, 60 + LINE), fill=0)
+    return im, at
+
+
+def test_a_strip_follows_a_leaning_rule():
+    # Anthon leaf 91: the rule 45 px right of the cut at the page's head, and
+    # the last letters of column 1's lines cut off
+    im, at = ruled(70)
+    text = [i.box for i in plan(im, [], angle=0.0, n_columns=2, max_h=500).items if i.kind == "text"]
+    first = [b for b in text if b[0] < 300]
+    second = [b for b in text if b[0] >= 300]
+    assert len(first) > 3 and len(second) > 3
+    for x0, y0, x1, y1 in first:                                      # its own line ends, not the other's beginnings
+        assert at(y0) - 20 < x1 < at(y1) + 20, (x1, at(y0), at(y1))
+    for x0, y0, x1, y1 in second:
+        assert at(y0) - 20 < x0 < at(y1) + 20, (x0, at(y0), at(y1))
+
+
+def test_without_a_rule_the_column_cut_stands():
+    from wikikit.scan.cut import _along_the_rule
+    p = plan(page(), [], angle=0.0)
+    assert _along_the_rule(dark(page()), p.items, 0, W) == p.items
+
+
+def test_the_side_of_a_picture_is_not_a_rule():
+    # the Century prints no rule: a picture's upright edge near the gutter,
+    # a fifth of the page tall, moved the column's edge into the type
+    im = page()
+    ImageDraw.Draw(im).rectangle((575, 900, 580, 1400), fill=0)
+    plain = {(i.name[:2], i.box[0], i.box[2]) for i in plan(page(), [], angle=0.0).items if i.column > 0}
+    assert {(i.name[:2], i.box[0], i.box[2]) for i in plan(im, [], angle=0.0).items if i.column > 0} == plain

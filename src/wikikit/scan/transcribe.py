@@ -203,10 +203,9 @@ def plain_length(text: str) -> int:
 def _type_lines(level: Image.Image, item: Item, figures: list[Item] = ()) -> tuple[list[tuple[int, int]], object]:
     """The rows of an item that hold a line of ink, and the ink itself — the
     ink of the `figures` it holds set aside: a drawing is no type."""
-    import numpy as np
-    from wikikit.scan.cut import INK, runs
+    from wikikit.scan.cut import INK, levels, runs
     x0, y0, x1, y1 = item.box
-    dark = np.asarray(level.convert("L").crop(item.box)) < INK
+    dark = levels(level)[y0:y1, x0:x1] < INK
     if figures:
         dark = dark.copy()
         for f in figures:
@@ -253,9 +252,9 @@ def split_figure(level: Image.Image, fig: Item, n: int) -> list[tuple[int, int, 
     deepest full-width bands of blank paper inside it, each trimmed to its
     ink — or None if the item has fewer such bands."""
     import numpy as np
-    from wikikit.scan.cut import INK, runs
+    from wikikit.scan.cut import INK, levels, runs
     x0, y0, x1, y1 = fig.box
-    dark = np.asarray(level.crop(fig.box).convert("L")) < INK
+    dark = levels(level)[y0:y1, x0:x1] < INK
     inked = dark.sum(axis=1) > max(2, dark.shape[1] * 0.003)
     gaps = [(s, e) for s, e in runs(~inked) if s > 0 and e < len(inked) and e - s >= MIN_FIGURE_GAP]
     if len(gaps) < n - 1:

@@ -20,7 +20,7 @@ native resolution a strip of at most `max_h` rows keeps.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 from PIL import Image
@@ -68,11 +68,57 @@ def runs(mask) -> list[tuple[int, int]]:
     return [(int(s), int(e)) for s, e in zip(np.where(d == 1)[0], np.where(d == -1)[0])]
 
 
+#: `INK` is a grey for type on paper no darker than this: below it, a page's
+#: paper is lifted to it before any ink is measured (`levels`).
+PAPER = 175
+#: … by at most this much: a scan's black rim is no paper.
+PAPER_LIFT = 1.5
+#: The paper is measured in blocks, this many down the page (about two lines
+#: of type each), as the grey this share of the block's pixels are darker
+#: than, and taken as the lightest within `PAPER_REACH` blocks: a block a
+#: woodcut or the scan's rim fills shows none of its own.
+PAPER_BLOCKS, PAPER_SHARE, PAPER_REACH = 70, 75, 2
+
+
+def levels(img: Image.Image) -> np.ndarray:
+    """The page's greys, as every measure of its ink takes them: as scanned,
+    but where the paper is darker than `PAPER`, lifted so that it is not.
+
+    Three gatherings of the Anthon are on browner paper (leaves 515-530,
+    867-882, 1011-1026: grey 136-163, every other leaf's 165 and up), as dark
+    as `INK` itself: half the bare paper was ink, no white parted the lines,
+    and the running head, the gutter and the strips were all looked for in it
+    together (leaf 1026: the gutter 270 px into column 2; leaves 1018, 1024: a
+    column never cut).  Local, as a page browns toward its edges."""
+    grey = np.asarray(img.convert("L"))
+    h, w = grey.shape
+    size = max(4, h // PAPER_BLOCKS)
+    down, across = h // size, w // size
+    if down < 3 or across < 3:
+        return grey
+    step = max(1, size // 16)
+    blocks = grey[:down * size, :across * size][::step, ::step]
+    n = len(range(0, size, step))
+    if blocks.shape != (down * n, across * n):          # a step that does not divide the block
+        blocks, n = grey[:down * size, :across * size], size
+    paper = np.percentile(blocks.reshape(down, n, across, n), PAPER_SHARE, axis=(1, 3))
+    view = np.lib.stride_tricks.sliding_window_view
+    side = 2 * PAPER_REACH + 1
+    paper = view(np.pad(paper, PAPER_REACH, mode="edge"), (side, side)).max(axis=(2, 3))
+    paper = view(np.pad(paper, 1, mode="edge"), (3, 3)).mean(axis=(2, 3))
+    if (paper >= PAPER).all():
+        return grey
+    lift = np.clip(PAPER / np.maximum(paper, 1), 1, PAPER_LIFT).astype(np.float32)
+    lift = np.asarray(Image.fromarray(lift).resize((w, h), Image.BILINEAR))
+    return np.minimum(grey * lift, 255).astype(np.uint8)
+
+
 def skew_angle(img: Image.Image) -> float:
     """Degrees to rotate so text lines run level: the angle whose horizontal
     ink profile is sharpest (highest variance), on a reduced copy."""
     small = img.convert("L").copy()
     small.thumbnail((800, 1200))
+    small = Image.fromarray(levels(small))
     best, angle = -1.0, 0.0
     for a in np.arange(-1.5, 1.51, 0.05):
         rot = np.asarray(small.rotate(a, resample=Image.BILINEAR, fillcolor=255)) < INK
@@ -106,7 +152,7 @@ def without_text(level: Image.Image) -> bool:
     """A deskewed leaf with nothing printed on it: no row of its interior
     `BLANK_ROW_INK` inked.  Wikisource's "without text" (pagequality 0): no
     call is made for it, and nothing is cut."""
-    dark = np.asarray(level.convert("L")) < INK
+    dark = levels(level) < INK
     h, w = dark.shape
     inner = dark[int(h * INTERIOR_END):int(h * (1 - INTERIOR_END)),
                  int(w * INTERIOR_SIDE):int(w * (1 - INTERIOR_SIDE))]
@@ -618,6 +664,73 @@ def _column_rule(dark, top, bottom, a, b) -> int | None:
     return at if best >= RULE_SHARE * h else None
 
 
+#: The printed rule at a gutter is looked for this far either side of the
+#: column cut, in pieces of the page this tall (a leaning rule is straight
+#: enough within one: 45 px down a page of 4,500), and seen where it fills this
+#: share of a piece's rows: about four lines of type never share a stem.
+LEAN_REACH, LEAN_PIECE, LEAN_FILL = 60, 200, 0.85
+#: It is a rule only if this share of the pieces show it, and at least so many,
+#: on one line to within so many px (it curls a little): the upright edge of a
+#: picture fills a piece or two as well, and is none (the Century prints no
+#: rule; taken strip by strip, 70 of its 1,360 pages had a column's edge moved
+#: up to 60 px into the type beside a picture).
+LEAN_SHARE, LEAN_LEAST, LEAN_OFF = 0.6, 5, 12
+#: What is left clear of the rule itself, either side.
+LEAN_CLEAR = 4
+
+
+def _rule_down(dark, x, top, bottom) -> list[tuple[int, int]]:
+    """The printed column rule near the column cut at `x`, rows `top` to
+    `bottom`: (y, its x there) down the page, or nothing where there is none."""
+    a, b = max(0, x - LEAN_REACH), min(dark.shape[1], x + LEAN_REACH)
+    pieces = (bottom - top) // LEAN_PIECE
+    if pieces < LEAN_LEAST or b - a < 5:
+        return []
+    seen = []
+    for y in range(top, top + pieces * LEAN_PIECE, LEAN_PIECE):
+        band = dark[y:y + LEAN_PIECE, a:b]
+        near = np.lib.stride_tricks.sliding_window_view(band, 5, axis=1).any(axis=2).mean(axis=0)
+        if near.max() >= LEAN_FILL:
+            seen.append((y + LEAN_PIECE // 2, a + 2 + int(np.mean(np.nonzero(near >= near.max() - 0.02)[0]))))
+    best = []
+    for i, (y0, x0) in enumerate(seen):
+        for y1, x1 in seen[i + 1:]:
+            on = [(y, at) for y, at in seen if abs(x0 + (x1 - x0) * (y - y0) / (y1 - y0) - at) <= LEAN_OFF]
+            best = max(best, on, key=len)
+    return best if len(best) >= max(LEAN_LEAST, LEAN_SHARE * pieces) else []
+
+
+def _along_the_rule(dark, items, left, right) -> list[Item]:
+    """The items, each strip's edge at a gutter moved to the rule beside it.
+    A column is cut by one straight line down the page, and the printed rule
+    leans: it stood 45 px right of the cut at the head of the Anthon's leaf
+    91, and the last letter of column 1's lines was cut off (in about one page
+    in fifteen some line's was, 2026-12-23).  Where the gutter has no rule, the
+    straight cut stands."""
+    text = [it.box for it in items if it.kind == "text" and it.column > 0]
+    rules = {}
+    for x in {x for box in text for x in (box[0], box[2]) if left < x < right}:
+        beside = [box for box in text if x in (box[0], box[2])]
+        rules[x] = _rule_down(dark, x, min(box[1] for box in beside), max(box[3] for box in beside))
+
+    def reach(x, y0, y1):
+        ys, xs = zip(*rules[x])
+        at = [*np.interp((y0, y1), ys, xs), *(p for y, p in rules[x] if y0 < y < y1)]
+        return int(min(at)) - LEAN_CLEAR, int(max(at)) + LEAN_CLEAR
+
+    out = []
+    for it in items:
+        if it.kind == "text" and it.column > 0:
+            x0, y0, x1, y1 = it.box
+            if rules.get(x0):
+                x0 = max(left, reach(x0, y0, y1)[0])
+            if rules.get(x1):
+                x1 = min(right, reach(x1, y0, y1)[1])
+            it = replace(it, box=(x0, y0, x1, y1))
+        out.append(it)
+    return out
+
+
 def columns(dark, top, bottom, left, right, n_columns: int | None = None) -> list[tuple[int, int]]:
     """Columns from the ink: gutters are where the ink falls far below the
     page's typical density — relative, because skew and hanging headwords leave
@@ -677,6 +790,15 @@ def _standing(block, reach: float):
     return out
 
 
+#: Lines rising a few pixels toward the page's edge leave ink in every row
+#: between them, 4-12% of the width, where a level column's tight lines leave
+#: under 2: a row between lines is then one with less than this share of the
+#: ink of the column's fuller rows (their 75th percentile).  Anthon leaves
+#: 274, 1018, 1024: column 2 one strip of 4,200 px, past what the model
+#: accepts, and never read (2026-12-22).
+TIGHT = 0.4
+
+
 def strips(dark, top, bottom, a, b, max_h=MAX_H, keep=()) -> list[tuple[int, int]]:
     """Rows [top, bottom) of one column cut into strips of at most `max_h`
     (None: the column whole, one strip), each cut in the middle of a white
@@ -710,12 +832,21 @@ def strips(dark, top, bottom, a, b, max_h=MAX_H, keep=()) -> list[tuple[int, int
     # ascenders.  Only where the white rows leave a stretch longer than a strip
     # may be, the least-inked row between two lines serves instead: it touches
     # a tail or two, never a line's body.
-    marks = [top] + [c for c in cuts if top < c < bottom] + [bottom]
-    for s, e in zip(marks, marks[1:]):
-        if e - s > max_h:
-            lines = runs(ink[s - top:e - top] > (b - a) * 0.02)
-            cuts += [s + gs + int(np.argmin(ink[s - top + gs:s - top + ge])) for (_, gs), (ge, _)
-                     in zip(lines, lines[1:]) if ge > gs]
+    # Then, where even that leaves one, lines told by the stretch's own ink
+    # (`TIGHT`), and of those rows the clearer half.
+    for last in (False, True):
+        marks = [top] + sorted(c for c in cuts if top < c < bottom) + [bottom]
+        for s, e in zip(marks, marks[1:]):
+            if e - s <= max_h:
+                continue
+            rows = ink[s - top:e - top]
+            floor = TIGHT * np.percentile(rows, 75) if last else (b - a) * 0.02
+            lines = runs(rows > floor)
+            least = [gs + int(np.argmin(rows[gs:ge])) for (_, gs), (ge, _) in zip(lines, lines[1:]) if ge > gs]
+            if last and least:
+                clear = np.median(rows[least])
+                least = [y for y in least if rows[y] <= clear]
+            cuts += [s + y for y in least]
     cuts.sort()
     candidates = [c for c in cuts if top < c < bottom
                   and not any(y0 - 3 <= c <= y1 + 3 for y0, y1 in keep)] + [bottom]
@@ -799,7 +930,7 @@ def small_type(level: Image.Image, boxes) -> list[list[tuple[int, int]]]:
     reading or judging, took a column's opening lines in body type for small
     (vol 18 p296) and missed small type running on at a column's head (vol 26
     p169, vol 24 p251)."""
-    dark = np.asarray(level.convert("L")) < INK
+    dark = levels(level) < INK
     per = [_pitches(dark, b) for b in boxes]
     usable = sorted(p for ps in per for _, p in ps if p >= 15)
     if not usable:
@@ -858,7 +989,7 @@ def type_pitches(level: Image.Image, boxes) -> tuple[float, float] | None:
     the page's (`BODY_SHARE`), the small the median of the windows in
     `SMALL_TYPE_SHARE` of it (the body's share, when none are) — or None for a
     page with no measurable type."""
-    dark = np.asarray(level.convert("L")) < INK
+    dark = levels(level) < INK
     usable = sorted(p for b in boxes for _, p in _pitches(dark, b) if p >= 15)
     if not usable:
         return None
@@ -895,7 +1026,7 @@ def paragraph_type(level: Image.Image, box, starts: list[int], pitches) -> list[
         return [None] * len(starts)
     body, small = pitches
     x0, y0, x1, y1 = box
-    dark = np.asarray(level.convert("L")) < INK
+    dark = levels(level) < INK
     out: list[str | None] = []
     def size_of(pitch):
         return "body" if abs(pitch - body) <= PITCH_TOLERANCE else \
@@ -1307,7 +1438,7 @@ def page_columns(level: Image.Image, n_columns: int | None = None) -> list[tuple
     """The column extents of a deskewed page — as many as the book says it
     prints (`n_columns`), else as the ink shows (`columns`), the ink taken as
     `type_mask` takes it."""
-    grey = np.asarray(level.convert("L"))
+    grey = levels(level)
     _, split, bottom, left, right = _frame(grey)
     return columns(type_mask(grey), split, bottom, left, right, n_columns)
 
@@ -1335,7 +1466,7 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
     middle of a page (Anthon leaf 1450), with columns above it and below."""
     if angle is None:
         angle = skew_angle(img)
-    grey = np.asarray(deskew(img.convert("L"), angle))
+    grey = levels(deskew(img.convert("L"), angle))
     dark = grey < INK
     top, split, bottom, left, right = _frame(grey)
     out = Plan(angle, [])
@@ -1416,4 +1547,5 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
     # line (a title page) has no separate running head, and a band can close
     # where it opened.  Nothing on the page lies in it.
     out.items = [it for it in out.items if it.box[2] > it.box[0] and it.box[3] > it.box[1]]
+    out.items = _along_the_rule(dark, out.items, left, right)
     return out

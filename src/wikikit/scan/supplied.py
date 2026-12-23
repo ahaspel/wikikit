@@ -21,7 +21,6 @@ import re
 from datetime import date
 from pathlib import Path
 
-import numpy as np
 from PIL import Image
 
 from wikikit.corpora import book_root, current_corpus
@@ -358,7 +357,7 @@ def measure_insets(payload: dict, level: Image.Image) -> dict:
     every one stands on the same side with type beside it (SIGNAL p. 72's
     semaphore plate is one figure, not three)."""
     p = payload["provenance"]
-    dark = np.asarray(level.convert("L")) < cut.INK
+    dark = cut.levels(level) < cut.INK
     columns = {it.column: it.box for it in items_of(payload) if it.kind == "text"}
     insets = {}
     for it in items_of(payload):
