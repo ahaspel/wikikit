@@ -45,8 +45,36 @@ def png(img: Image.Image) -> bytes:
     return buf.getvalue()
 
 
+#: The API's limit on one image, as the base64 it is sent in.
+MAX_IMAGE_BASE64 = 10 * 1024 * 1024
+
+
+def fitted(img: Image.Image) -> str:
+    """The image as the base64 PNG a call sends, within the API's limit: as it
+    is when it fits; else in greyscale, which keeps every stroke of the type;
+    else smaller, a tenth at a time.  A strip of a noisy colour scan passed
+    the limit and was never read (Anthon leaves 274, 1018, 1024: 10.5-11.1 MB)."""
+    data = base64.b64encode(png(img)).decode()
+    if len(data) <= MAX_IMAGE_BASE64:
+        return data
+    if img.mode != "L":
+        img = img.convert("L")
+        data = base64.b64encode(png(img)).decode()
+    while len(data) > MAX_IMAGE_BASE64:
+        img = img.resize((img.width * 9 // 10, img.height * 9 // 10), Image.LANCZOS)
+        data = base64.b64encode(png(img)).decode()
+    return data
+
+
 #: What the model is billed by, as the API reports it on every call.
 USAGE_FIELDS = ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")
+
+#: MODEL's Batch API prices, US$ per million tokens: half the standard rate,
+#: the cache write at its one-hour rate (`request`'s cache_ttl "1h"), from the
+#: Anthropic pricing page 2026-12-23 (Opus 5.5).  Changes with MODEL: an older
+#: table's Opus prices put the Anthon batch of 2026-12-22 at $92, billed ~$70.
+BATCH_PRICE = {"input_tokens": 2.0, "output_tokens": 10.0,
+               "cache_creation_input_tokens": 4.0, "cache_read_input_tokens": 0.10}
 
 
 class Meter:
@@ -94,7 +122,7 @@ def request(img: Image.Image, prompt: str, max_tokens: int = 4000,
     params = {"model": MODEL, "max_tokens": max_tokens, "messages": [{
         "role": "user", "content": [
             {"type": "image", "source": {"type": "base64", "media_type": "image/png",
-                                         "data": base64.b64encode(png(img)).decode()}},
+                                         "data": fitted(img)}},
             {"type": "text", "text": prompt}]}]}
     if instructions:
         cache = {"type": "ephemeral", **({"ttl": cache_ttl} if cache_ttl else {})}

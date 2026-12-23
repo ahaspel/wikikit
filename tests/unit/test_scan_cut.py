@@ -404,6 +404,113 @@ def test_a_speck_above_the_head_is_not_a_column_s_piece_of_it():
     assert all(194 <= y <= 225 for y in starts.values()), starts
 
 
+def test_a_dark_edge_from_the_images_second_row_is_not_the_head():
+    # the scan's corner edge began at row 1, not 0, and passed for type
+    # (Anthon leaf 276)
+    im = head_page(dark_edge=True)
+    ImageDraw.Draw(im).line((0, 0, W, 0), fill=255)
+    h = _head(im)
+    assert 194 <= h.box[3] <= 225, h.box
+
+
+def _dots(d, box, share, seed, grey=0):
+    rng = np.random.default_rng(seed)
+    x0, y0, x1, y1 = box
+    for _ in range(int(share * (x1 - x0) * (y1 - y0))):
+        d.point((int(rng.integers(x0, x1)), int(rng.integers(y0, y1))), fill=grey)
+
+
+def test_a_band_of_scattered_dots_over_a_column_is_not_a_word():
+    # a shade a line tall, wide as a word but its ink scattered, was the
+    # column's piece of the head (Anthon leaves 170, 180)
+    im = two_column_head()
+    _dots(ImageDraw.Draw(im), (60, 60, 860, 82), 0.08, 21)
+    starts = _column_starts(im)
+    assert _under_the_head(starts), starts
+
+
+def test_the_lines_under_an_ornament_are_not_the_head():
+    # a lace ornament across a letter's first page, in the head's place, type
+    # below it: the first lines of type agreed across the columns and set the
+    # head's level, five lines went into it (Century vol. 1 p. 433).  Lace,
+    # not a grid: a grid's strokes across the page are rules.
+    im = Image.new("L", (W, H), 235)
+    d = ImageDraw.Draw(im)
+    rng = np.random.default_rng(23)
+    for _ in range(9000):
+        x, y = int(rng.integers(60, 1730)), int(rng.integers(110, 372))
+        d.line((x, y, x + int(rng.integers(-8, 9)), y + int(rng.integers(-8, 9))), fill=0, width=2)
+    for x0, x1 in ((60, 860), (940, 1740)):
+        for y in range(450, H - 120, 70):
+            d.rectangle((x0, y, x1, y + 30), fill=0)
+    starts = _column_starts(im)
+    assert all(y <= 450 for y in starts.values()), starts
+
+
+def test_a_shade_in_the_margin_beside_the_text_is_not_the_head():
+    # a shade toward the page's edge, past the column's text, dense and wide
+    # as a word and higher than the head, set the head's level (Anthon leaves
+    # 170, 300: the text ending at x 2514, the band at 2716)
+    im = Image.new("L", (W, H), 235)
+    d = ImageDraw.Draw(im)
+    d.rectangle((300, 110, 560, 110 + LINE), fill=0)
+    d.rectangle((1100, 110, 1360, 110 + LINE), fill=0)
+    for x0, x1 in ((60, 860), (940, 1500)):
+        for y in range(185, H - 120, 70):
+            d.rectangle((x0, y, x1, y + 30), fill=0)
+    _dots(d, (1560, 50, 1780, 85), 0.5, 22, grey=90)
+    starts = _column_starts(im)
+    assert _under_the_head(starts), starts
+
+
+def test_a_dash_as_tall_as_type_over_one_column_does_not_set_the_head():
+    # a dash over the left column, solid and a line tall, was its first piece
+    # and set the head's level 80 px above the right column's head, which went
+    # into that column (Anthon leaves 181, 275)
+    starts = _column_starts(two_column_head([((300, 30, 560, 30 + LINE), 0)]))
+    assert _under_the_head(starts), starts
+
+
+def test_specks_stacked_over_a_column_are_not_its_piece():
+    # specks at 69-75 and 86-95 over one column, the head from 131 (Anthon
+    # leaf 253): under the first the column found the second, not the head
+    starts = _column_starts(two_column_head([((400, 50, 407, 56), 0), ((420, 70, 428, 79), 0)]))
+    assert _under_the_head(starts), starts
+
+
+def test_a_speck_run_down_into_the_piece_does_not_lift_the_head():
+    # a speck joined to the headword by a stroke: the piece measured from the
+    # speck's top, three heads tall, and the column began in the head (Anthon
+    # leaf 330: 59-167 against a 48 px head)
+    starts = _column_starts(two_column_head([((395, 55, 415, 65), 0), ((404, 65, 406, 110), 0)]))
+    assert _under_the_head(starts), starts
+
+
+def test_specks_under_a_headword_leave_it_its_white():
+    # specks close under the headword ended its white early at the faint
+    # threshold, and the head had no white of its own (Anthon leaf 419)
+    marks = [((x, 110 + LINE + 4, x + 2, 110 + LINE + 6), 0) for x in range(1210, 1460, 30)]
+    starts = _column_starts(two_column_head(marks))
+    assert _under_the_head(starts), starts
+
+
+def test_a_page_number_printed_broken_is_cut_under_both_halves():
+    # a page number in two at the high threshold, its halves 6 px apart: the
+    # cut went through it, its lower half read into the column (Century
+    # vol. 7 p. 5335, and vol. 1 pp. 3-775)
+    im = Image.new("L", (W, H), 255)
+    d = ImageDraw.Draw(im)
+    d.rectangle((200, 110, 420, 110 + LINE), fill=0)                # headword
+    d.rectangle((860, 110, 940, 118), fill=0)                       # page number,
+    d.rectangle((860, 124, 940, 110 + LINE), fill=0)                # in two
+    d.rectangle((1380, 110, 1600, 110 + LINE), fill=0)              # headword
+    for x0, x1 in COLS:
+        for y in range(185, H - 120, 70):
+            d.rectangle((x0, y, x1, y + 30), fill=0)
+    starts = _column_starts(im, n=3)
+    assert _under_the_head(starts), starts
+
+
 def test_figures_located_twice_are_one_figure():
     # four rings located one by one, each refined to the whole row (EB1911
     # vol 22 p706): one figure, no copy cutting the column into nonsense
