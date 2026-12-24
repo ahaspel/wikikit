@@ -30,6 +30,6 @@ def cut_page(img: Image.Image, layout: PageLayout = PageLayout()) -> CutPage:
     figs, across = figures.find(level, cut.page_columns(level, layout.columns))
     gut = figures.gutter(level) if layout.columns_only else []
     p = cut.plan(level, figs, max_h=layout.max_h, angle=0.0, n_columns=layout.columns,
-                 across=across, gutter=gut)
+                 across=across, gutter=gut, cuts=layout.cuts)
     p.angle = angle
     return CutPage(level, p, figs, across, gut)

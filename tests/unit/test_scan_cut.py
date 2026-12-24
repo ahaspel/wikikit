@@ -733,3 +733,18 @@ def test_the_side_of_a_picture_is_not_a_rule():
     ImageDraw.Draw(im).rectangle((575, 900, 580, 1400), fill=0)
     plain = {(i.name[:2], i.box[0], i.box[2]) for i in plan(page(), [], angle=0.0).items if i.column > 0}
     assert {(i.name[:2], i.box[0], i.box[2]) for i in plan(im, [], angle=0.0).items if i.column > 0} == plain
+
+
+def test_a_page_the_book_divides_is_cut_there_and_nowhere_else():
+    # three ruled tables, each taller than a strip (Anthon leaves 1463-1468)
+    im = Image.new("L", (1200, 4300), 235)
+    d = ImageDraw.Draw(im)
+    d.rectangle((450, 60, 750, 90), fill=30)
+    for y0 in (200, 1600, 3000):
+        d.rectangle((100, y0, 1100, y0 + 1250), outline=20, width=8)
+        for y in range(y0 + 60, y0 + 1200, 60):
+            d.rectangle((160, y, 1040, y + 24), fill=30)
+    p = plan(im, [], angle=0.0, n_columns=1, cuts=(150, 1530, 2930))
+    assert [(it.name, it.kind) for it in p.items] == [("head", "head"), ("c1s1", "text"), ("c1s2", "text"), ("c1s3", "text")]
+    assert [it.box[1] for it in p.items[1:]] == [150, 1530, 2930]
+    assert p.items[0].box[1::2] == (0, 150) and p.items[-1].box[3] == 4300      # nothing at the edges is lost

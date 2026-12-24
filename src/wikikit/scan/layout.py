@@ -32,6 +32,11 @@ class PageLayout:
     #: line pitch and marked beside it in the image read (`cut.small_type`);
     #: the book's page notes say what the mark means
     marks_small_type: bool = False
+    #: where the page divides, in rows of the levelled scan: the running head
+    #: ends at the first, and each stretch after it is read whole, across the
+    #: page.  For a page of tables, which a strip of lines would cut through
+    #: (Anthon leaves 1463-1468)
+    cuts: tuple[int, ...] = ()
 
     @property
     def max_h(self) -> int | None:

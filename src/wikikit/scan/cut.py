@@ -1445,7 +1445,8 @@ def page_columns(level: Image.Image, n_columns: int | None = None) -> list[tuple
 
 def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
          angle: float | None = None, n_columns: int | None = None,
-         across: list | tuple = (), gutter: list | tuple = ()) -> Plan:
+         across: list | tuple = (), gutter: list | tuple = (),
+         cuts: tuple[int, ...] = ()) -> Plan:
     """The page cut into reading-order items.  `figures` are the located figures
     (`wikikit.scan.figures`), in page pixels of the DESKEWED page: each
     {"box", "caption" | None, "inset"}; an empty list is a page with none.
@@ -1457,6 +1458,8 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
     `Plan.crossing`; it moves no cut.
     `n_columns`: how many columns the book says this page prints (`columns`) —
     for a page whose ink misleads the gutter finder; None, as the ink shows.
+    `cuts`: where the book says the page divides (`layout.PageLayout.cuts`):
+    nothing is measured but the page's sides, and no figure is cropped.
 
     The page is cut into BANDS down its height: each block set across the
     columns — type the model saw across them, or a figure whose box crosses a
@@ -1470,6 +1473,11 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
     dark = grey < INK
     top, split, bottom, left, right = _frame(grey)
     out = Plan(angle, [])
+    if cuts:
+        edges = [*cuts, grey.shape[0]]
+        out.items = [Item("head", (left, 0, right, cuts[0]), 0, "head")] + [
+            Item("text", (left, a, right, b), 1, f"c1s{n}") for n, (a, b) in enumerate(zip(edges, edges[1:]), 1)]
+        return out
     figures = _distinct(figures)
     # The gutters are where the TYPE parts: measured on the rows no figure
     # holds.  A drawing near or across the gutter fills it, and measured

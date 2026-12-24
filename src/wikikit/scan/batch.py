@@ -204,7 +204,8 @@ def _page_requests(pid: str, ps: dict, scans) -> dict[str, dict]:
     if ps["items"] is None:                          # the cut, once the figures are known
         figs = [ps["refined"][str(i)] for i in range(len(ps["rough"]))]
         plan = cut.plan(level, figs, max_h=layout.max_h, angle=0.0, across=ps.get("across") or [],
-                        n_columns=layout.columns, gutter=ps.get("gutter") or [])
+                        n_columns=layout.columns, gutter=ps.get("gutter") or [],
+                        cuts=layout.cuts)
         ps["figures"] = figs
         ps["items"] = [{"name": it.name, "kind": it.kind, "column": it.column, "box": list(it.box)}
                        for it in plan.items]
