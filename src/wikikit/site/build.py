@@ -43,6 +43,9 @@ FILLED = frozenset({".html", ".js"})
 #: generates it from the corpus, into the assembled folder.
 STAMP = "build-stamp.js"
 
+#: What `--page` exits with for a file the site does not have.
+NO_PAGE = 3
+
 # `@@name@@` in HTML text or an attribute; `@@name|js@@` inside a JS string;
 # `@@name|css@@` in a style sheet, as it stands.
 _TOKEN = re.compile(r"@@([a-z_]+)(\|js|\|css)?@@")
@@ -154,6 +157,12 @@ def assemble_site() -> Path:
 
 
 def main() -> int:
+    if sys.argv[1:2] == ["--page"]:         # one page, for a server older than the code
+        body = page(sys.argv[2])
+        if body is None:
+            return NO_PAGE
+        sys.stdout.buffer.write(body)
+        return 0
     out = assemble_site()
     print(f"site: {sum(1 for _ in out.iterdir())} files -> {out}")
     return 0

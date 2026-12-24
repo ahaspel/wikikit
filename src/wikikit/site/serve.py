@@ -45,15 +45,17 @@ import http.server
 import mimetypes
 import os
 import socketserver
+import subprocess
 import sys
 import tempfile
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
 from wikikit.corpora import book_root, current_corpus
-from wikikit.site.build import page
+from wikikit.site.build import NO_PAGE, page
 
 # The Greek face's fonts, typed as deploy.sh uploads them (not every Python's
 # table knows the suffix).
@@ -63,6 +65,39 @@ MEILI = "http://127.0.0.1:7700"
 #: The key the LOCAL Meilisearch was started with — one instance serves every
 #: book on this machine, each under its own index.
 MEILI_LOCAL_KEY = "britannica-dev-key"
+
+
+STARTED = time.time()
+
+
+def _code_changed() -> bool:
+    """Has any of our code — the engine's or the book's — changed since start?"""
+    roots = (str(Path(__file__).resolve().parents[1]), str(book_root().resolve()))
+    for module in list(sys.modules.values()):
+        file = getattr(module, "__file__", None)
+        if file and file.startswith(roots):
+            try:
+                if os.path.getmtime(file) > STARTED:
+                    return True
+            except OSError:         # a module with no file of its own
+                continue
+    return False
+
+
+def current_page(name: str) -> bytes | None:
+    """`page(name)` by the code as it is NOW.  The pages are read afresh at every
+    request; a long-running server's code is not, and new pages read by old code
+    gave an empty reply (2026-12-24, three servers, twice)."""
+    if not _code_changed():
+        return page(name)
+    run = subprocess.run([sys.executable, "-m", "wikikit.site.build", "--page", name],
+                         cwd=book_root(), capture_output=True, stdin=subprocess.DEVNULL,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    if run.returncode == NO_PAGE:
+        return None
+    if run.returncode:
+        raise RuntimeError(run.stderr.decode("utf-8", "replace")[-2000:])
+    return run.stdout
 
 
 def _download_home() -> dict[str, str]:
@@ -126,7 +161,12 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             name = "viewer.html"
         else:
             name = path.lstrip("/")
-        body = page(name) if name and "/" not in name else None
+        try:
+            body = current_page(name) if name and "/" not in name else None
+        except Exception as e:      # said on the page, never an empty reply
+            self.log_message("%s: %s", name, e)
+            self.send_error(500, explain=str(e))
+            return True
         if body is None:
             return False
         self.send_response(200)
