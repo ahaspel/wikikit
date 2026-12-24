@@ -67,9 +67,9 @@
   const label = params.get("label") || "Pages";
 
   let currentLeaf = startLeaf;
-  const initPrinted = parseInt(params.get("pinit")) || 0;
+  const initPrinted = params.get("pinit") || "";
 
-  document.getElementById("title").textContent = `Volume ${vol}: ${label}`;
+  document.getElementById("title").textContent = `@@if volumes@@Volume ${vol}: @@end@@${label}`;
 
   const backUrl = params.get("back");
   if (backUrl) {
@@ -118,7 +118,7 @@
   function render() {
     const container = document.getElementById("scanContainer");
     const img = new Image();
-    img.alt = `Volume ${vol}, leaf ${currentLeaf}`;
+    img.alt = `@@if volumes@@Volume ${vol}, @@end@@leaf ${currentLeaf}`;
     img.loading = "eager";
     img.onload = () => { container.innerHTML = ""; container.appendChild(img); };
     img.onerror = () => { container.innerHTML = `<div class="error">Scan not available for leaf ${currentLeaf}</div>`; };
@@ -142,9 +142,9 @@
     render();
   }
 
-  // Jump resolves entered text against the map: prefer integer
-  // match (printed page), else string match ("fm 3"), else treat as
-  // a leaf number.  Whatever matches first wins.
+  // Jump resolves entered text against the map: the page printing just
+  // that ("89", "89*", "fm 3"), else the one whose number it opens with,
+  // else treat as a leaf number.
   function jumpToPrinted() {
     const input = document.getElementById("jumpInput");
     const raw = input.value.trim();
@@ -152,17 +152,13 @@
 
     if (printedPages && printedPages[String(vol)]) {
       const volMap = printedPages[String(vol)];
-      const asInt = parseInt(raw, 10);
-      for (let leaf = startLeaf; leaf <= endLeaf; leaf++) {
-        const v = volMap[String(leaf)];
-        if (v === undefined) continue;
-        if (typeof v === "number" && !Number.isNaN(asInt) && v === asInt) {
-          goTo(leaf);
-          return;
-        }
-        if (typeof v === "string" && v.toLowerCase() === raw.toLowerCase()) {
-          goTo(leaf);
-          return;
+      for (const want of [raw.toLowerCase(), String(parseInt(raw, 10))]) {
+        for (let leaf = startLeaf; leaf <= endLeaf; leaf++) {
+          const v = volMap[String(leaf)];
+          if (v != null && String(v).toLowerCase() === want) {
+            goTo(leaf);
+            return;
+          }
         }
       }
     }
@@ -193,8 +189,8 @@
     if (currentLeaf < startLeaf) currentLeaf = startLeaf;
     if (currentLeaf > endLeaf) currentLeaf = endLeaf;
     updateSubtitle();
-    if (initPrinted > 0) {
-      document.getElementById("jumpInput").value = String(initPrinted);
+    if (initPrinted) {
+      document.getElementById("jumpInput").value = initPrinted;
       jumpToPrinted();
       document.getElementById("jumpInput").value = "";
     } else {

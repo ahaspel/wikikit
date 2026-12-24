@@ -1683,7 +1683,8 @@
         if (!vmap || !article.leaf_start || !article.leaf_end) return;
         for (let leaf = article.leaf_start; leaf <= article.leaf_end; leaf++) {
           const p = vmap[String(leaf)];
-          if (typeof p === "number" && !(p in printedToLeaf)) {
+          // a page is what the book prints: 89, or 89* for one set in after it
+          if (p != null && !(p in printedToLeaf)) {
             printedToLeaf[p] = leaf;
           }
         }
@@ -1700,7 +1701,7 @@
         if (!currentArticle || leaf == null || leaf === currentLeaf) return;
         currentLeaf = leaf;
         const img = new Image();
-        img.alt = `Volume ${currentArticle.volume}, leaf ${leaf}`;
+        img.alt = `@@if volumes@@Volume ${currentArticle.volume}, @@end@@leaf ${leaf}`;
         img.onload = () => {
           if (currentLeaf !== leaf) return;  // newer load won the race
           pane.innerHTML = "";
@@ -1729,7 +1730,7 @@
           if (r.top <= readingLine) active = m;
           else break;
         }
-        return parseInt(active.getAttribute("data-page"), 10);
+        return active.getAttribute("data-page");
       }
 
       function refresh() {

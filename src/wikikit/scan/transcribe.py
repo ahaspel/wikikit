@@ -486,11 +486,18 @@ def join_across_cut(before: str, after: str) -> str:
     return _join_words(before, after)
 
 
+#: A dash set close to the word on the side the cut left us ("vol. 2, p. 265.—"
+#: | "Compare"): it is as close to the word across the cut.  One standing off
+#: ("a compound —") keeps its space, and a rule of dashes is no dash.
+_DASH_ENDS = re.compile(r"[^\s—]—$")
+_DASH_OPENS = re.compile(r"—[^\s—]")
+
+
 def _join_words(before: str, after: str) -> str:
     closers = "|".join(re.escape(c) for c in _closers())
     m = re.search(rf"(\w)-((?:{closers})*)$", before)
     if not m:
-        return before + " " + after
+        return before + ("" if _DASH_ENDS.search(before) or _DASH_OPENS.match(after) else " ") + after
     word = re.match(r"[\w′″'’]*", after).group(0)          # the rest of the broken word
     return before[:m.start() + 1] + word + m.group(2) + after[len(word):]
 

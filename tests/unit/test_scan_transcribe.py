@@ -138,6 +138,10 @@ def test_a_figure_at_the_end_of_the_page_is_not_lost():
      "{{smaller|''Shak.'', As you ''Like it''}}"),
     # a hyphen that is not at a word's end is left alone
     ("a compound —", "next", "a compound — next"),
+    # a dash close to the word it follows, or opens on, stays close (Anthon)
+    ("vol. 2, p. 265.—", "Compare", "vol. 2, p. 265.—Compare"),
+    ("(''Dio Cass.'', 37, 29.", "—''Cic.''", "(''Dio Cass.'', 37, 29.—''Cic.''"),
+    ("''Lond.'',", "———, ''Notitia''", "''Lond.'', ———, ''Notitia''"),
     # the hyphen set after the construct's close (SILVER: "{{sc|Bi}}-")
     ("the articles {{sc|Money}} and {{sc|Bi}}-", "{{sc|metallism}}; the reader",
      "the articles {{sc|Money}} and {{sc|Bimetallism}}; the reader"),
