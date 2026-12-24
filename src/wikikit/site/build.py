@@ -64,7 +64,8 @@ def _book_has(name: str) -> bool:
         return (folder / FACE).is_file() == (name == "own_face")
     return {"volumes": len(corpus.pages) != 1, "one_volume": len(corpus.pages) == 1,
             "contributors": corpus.bind_contributors is not None,
-            "plates": corpus.is_plate is not None}[name]
+            "plates": corpus.is_plate is not None,
+            "analytics": bool(corpus.analytics_code)}[name]
 
 
 def out_dir() -> Path:
