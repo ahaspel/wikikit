@@ -110,6 +110,9 @@ def resolve_and_render(session, payloads: dict, decorate=None) -> int:
         # ones.  `check_word_counts.py` gates the shipped field now.
         d["word_count"] = countable_words(body)
         d["xrefs"] = panel_xrefs(xref_list, src + ".json")
+        companion = resolution.resolver.companions.get(src + ".json")
+        if companion:
+            d["companion"] = dict(zip(("words", "filename"), companion))
         d["rendered_html"] = render_article(d, target="site")
         n += 1
         if n % 5000 == 0:

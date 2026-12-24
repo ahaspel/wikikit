@@ -272,6 +272,12 @@ class LinkResolver:
         if article_index is None:
             article_index = json.loads(ARTICLES_INDEX.read_text(encoding="utf-8"))
         self._openings = openings or {}
+        book = current_corpus()
+        #: what the book's own references mean (`Corpus.cite_index`)
+        self.cited = (book.cite_index(article_index) if book.cite_index
+                      else lambda name, self_fn: None)
+        #: articles that belong together (`Corpus.companions`)
+        self.companions = book.companions(article_index) if book.companions else {}
         arts = [e for e in article_index if e.get("article_type") == "article"]
         # The shared FILL substrate — word-set / fold / subset / first-word / fuzzy.
         self.idx = NameIndex(arts)

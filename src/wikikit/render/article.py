@@ -26,6 +26,7 @@ from wikikit.render.inline import (
     format_footnote_text,
     _article_url,
 )
+from wikikit.corpora import current_corpus
 from wikikit.markers import markers_to_text
 # ── marker constants ──
 TITLE_OPEN, TITLE_CLOSE = "«TITLE:", "«/TITLE»"
@@ -573,9 +574,11 @@ def render_article(article, *, target="site", epub_bundled=None):
     # whether the header shows it.  Before 2026-09-26, 434 of 535 plates did.
     wc = (f'&middot; {article["word_count"]:,} words'
           if article.get("word_count") and article.get("article_type") != "plate" else "")
+    # A book in one volume cites the page alone.
+    place = pages if len(current_corpus().pages) == 1 else f"vol. {vol}, {pages}"
     # Site links the citation to the page scan; EPUB drops scans, so it's plain text.
-    citation = (f"vol. {vol}, {pages}" if epub_bundled is not None
-                else f'<a href="{ctx.scan_url}" style="color: #6b5e4f;">vol. {vol}, {pages}</a>')
+    citation = (place if epub_bundled is not None
+                else f'<a href="{ctx.scan_url}" style="color: #6b5e4f;">{place}</a>')
 
     contrib_html = ""
     if contributors:
@@ -617,6 +620,12 @@ def render_article(article, *, target="site", epub_bundled=None):
             f'<a href="{_article_url(p["filename"], epub_bundled)}">Plate {_ROMAN[i] if i < len(_ROMAN) else i + 1}</a>'
             for i, p in enumerate(plates))
         plates_html = f'<div class="contributors">Plates: {links}</div>'
+
+    companion = article.get("companion")
+    if companion:
+        plates_html += (f'<div class="contributors"><a href="'
+                        f'{_article_url(companion["filename"], epub_bundled)}">'
+                        f'{escape_html(companion["words"])}</a></div>')
 
     sq = article.get("source_quality") or {}
     source_notice = ""

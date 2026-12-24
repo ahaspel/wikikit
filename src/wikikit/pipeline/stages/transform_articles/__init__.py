@@ -180,7 +180,11 @@ def walk_article(session, article) -> str:
         # Wikisource «section» id whenever the id was a longer prefix — manufacturing
         # ALGEBRAB / POLANDB from continuation sections and re-spelling TISIO →
         # TISIO BENVENUTO.  The section id is transcriber scaffolding, never the title.)
-        field = decode_title(marker)
+        from wikikit.corpora import current_corpus
+        book = current_corpus()
+        field = decode_title(marker, small_caps_as_written=book.title_end is not None)
+        if field and book.title_qualifier and (q := book.title_qualifier(article.body)):
+            field = f"{field} ({q})"
         if field:
             article.title = field
     # Keep the «TITLE:…«/TITLE» node in the body: the viewer renders it

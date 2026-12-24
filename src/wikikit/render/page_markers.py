@@ -291,7 +291,9 @@ def inject(html: str, keys, ctx, body_span: int = 0) -> str:
     """
     if not keys or not html:
         return html
+    from wikikit.corpora import current_corpus
     vol = getattr(ctx, "volume", "?")
+    where = "Page" if len(current_corpus().pages) == 1 else f"Volume {vol}, page"
     unproofed = getattr(ctx, "unproofed_pages", None) or {}
     epub = getattr(ctx, "epub_bundled", None)
     scan_url = getattr(ctx, "scan_url", "scans.html")
@@ -311,9 +313,9 @@ def inject(html: str, keys, ctx, body_span: int = 0) -> str:
             # the page's level, in Wikisource's words: 2 is "problematic"
             # (with a transcription of ours: text the model refused or left unread)
             state = {0: "untranscribed", 2: "problematic"}.get(unproofed.get(pg), "unproofed")
-            title = (f"Volume {vol}, page {pg} ({state} source) — click to view scan"
+            title = (f"{where} {pg} ({state} source) — click to view scan"
                      if pg in unproofed else
-                     f"Volume {vol}, page {pg} — click to view scan")
+                     f"{where} {pg} — click to view scan")
             tag = (f'<a class="{cls}" data-page="{pg}" data-vol="{vol}" '
                    f'title="{title}" href="{scan_url}"></a>')
         html = html[:char_idx] + tag + html[char_idx:]

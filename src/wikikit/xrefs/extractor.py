@@ -121,6 +121,9 @@ def extract_xrefs(text: str) -> list[dict[str, str]]:
         elif m.kind in ("see", "see_also"):
             # A see-window: same bypass, untrusted policy (abstain-default).
             _add(surface, target, m.kind, m.display, window=True)
+        elif m.kind == "cite":
+            # The book's own reference (`Corpus.cited_names`), a name entire.
+            _add(surface, target, "cite", m.display)
         elif m.kind == "sec":
             # A printed heading after a name, `Name#Heading`: a section of what
             # the name binds, and nothing else (`_xrefs_from_body`).

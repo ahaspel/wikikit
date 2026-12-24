@@ -120,21 +120,26 @@ _UPPER_SPAN = re.compile(
 _SC_MARK = re.compile(r"«SC»(.*?)«/SC»", re.DOTALL)
 _SPAN_MARK = re.compile(r"«/?SPAN(?:\[[^«»]*\])?»")
 _STYLE_MARK = re.compile(r"«/?(?:B|I|SC|U|SUP|SUB)»")
+#: a title set over several centred lines (a title page's): the lines join
+_LINE_MARK = re.compile(r"«/CTR»«P»|«/?CTR»")
 _HTML_TAG = HTML_TAG_RE
 
 
-def decode_title(marker: str) -> str:
+def decode_title(marker: str, small_caps_as_written: bool = False) -> str:
     """Plain title from the walked «TITLE» marker content: drop the footnote, take
     a link's display text, render small-caps and ``{{uc}}`` (text-transform:
     uppercase) as CAPS, then drop the remaining span/style wrappers (keeping their
     inner text).  Replaces ``clean_title``'s raw-heading regex re-parse — the same
-    plain text, but sourced from the one recursion, not a parallel second one."""
+    plain text, but sourced from the one recursion, not a parallel second one.
+
+    `small_caps_as_written`: small capitals keep their case (`Corpus.title_end`)."""
     t = _FN_MARK.sub("", marker)                          # footnote → drop
     t = _LN_MARK.sub(r"\1", t)                            # link → its display text
     t = _UPPER_SPAN.sub(lambda m: m.group(1).upper(), t)  # {{uc}} span → CAPS
-    t = _SC_MARK.sub(lambda m: m.group(1).upper(), t)     # small-caps → CAPS
+    t = _SC_MARK.sub(lambda m: m.group(1) if small_caps_as_written else m.group(1).upper(), t)  # small-caps → CAPS
     t = _SPAN_MARK.sub("", t)                             # other spans → inner
     t = _STYLE_MARK.sub("", t)                            # B/I/U/SUP/SUB → strip
+    t = _LINE_MARK.sub(" ", t)                            # centred lines → one
     t = _HTML_TAG.sub("", t)                              # stray raw tags (<big>…)
     return re.sub(r"\s+", " ", t).strip()
 
@@ -241,6 +246,10 @@ def _title_span(opening: str) -> tuple[str, str]:
     connective gaps; it stops where the descriptive body begins — unless the
     book says its heading runs on past the bold (`Corpus.heading_end`: the DNB
     bolds only the surname, and its title is the subject's full name)."""
+    title_end = current_corpus().title_end
+    if title_end is not None:                  # a book whose titles are not bold
+        cut = title_end(opening) or 0
+        return opening[:cut], opening[cut:]
     s = opening.lstrip()
     lead = len(opening) - len(s)
     m = _BOLD.match(s)

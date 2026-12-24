@@ -83,6 +83,12 @@ def test_every_field_is_read_by_something():
     #               image path in the engine
     #   article_starts  super_detect.detect_boundaries — the boundaries hook
     #   heading_end  elements._title._title_span — where a heading ends
+    #   title_end   elements._title._title_span — the title of a book that sets none in bold
+    #   title_qualifier  transform_articles.walk_article — what tells namesakes apart
+    #   cited_names  elements._stamp_cited_names — the book's own references
+    #   cite_index, companions  link_resolver.LinkResolver — what they mean; pairs
+    #   article_end, addresses_by_place  super_detect.detect_boundaries — an
+    #               article short of the next's start; an address without its title
     #   is_plate, plate_title  detect_boundaries._split_out_plates — the inserts hook
     #   alias_sources  link_resolver._overlay_aliases — the aliases hook
     #   bind_contributors  wikikit.pipeline.post_export — the contributors hook
@@ -104,7 +110,9 @@ def test_every_field_is_read_by_something():
     #   volume_scans_url, contributor_example  site.build.fill — the tokens
     #               of the engine's site pages
     #   site_dir    site.build — the book's own pages, served beside them
-    assert fields == {"work_name", "edition_label", "monogram", "search_key", "search_index",
+    assert fields == {"title_end", "title_qualifier", "article_end", "addresses_by_place",
+                      "cited_names", "cite_index", "companions",
+                      "work_name", "edition_label", "monogram", "search_key", "search_index",
                       "analytics_code", "volume_scans_url", "contributor_example",
                       "site_dir", "page_scan", "page_scan_url", "page_layout", "page_sections", "scan_constructs",
                       "supplied_replaces_text_at", "curly_quotes", "curly_readings",

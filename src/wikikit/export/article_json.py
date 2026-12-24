@@ -806,6 +806,9 @@ def _xrefs_from_body(body, article_id, resolver, fn_to_id=None, self_fn=None):
                 m["normalized_target"], display, self_fn=self_fn,
                 prose=prose_window(body, m["surface_text"]))
             section = None
+        elif m["xref_type"] == "cite":
+            # The book's own reference, and its own index of what it means.
+            fn, section = resolver.cited(display or m["normalized_target"], self_fn), None
         elif m["xref_type"] == "section":
             # The heading the book prints after a name ("see MEXICO: History"):
             # the article the NAME bound (it precedes), at that heading — or
@@ -926,7 +929,7 @@ def _link_xrefs_in_body(body, xrefs, self_stable_id, session,
 
     # `sec` (a printed heading, a section of the name before it) is ours too:
     # unbound, it is prose, never a Wikisource page.
-    _WINDOW_KINDS = ("w", "see", "see_also", "sec")
+    _WINDOW_KINDS = ("w", "see", "see_also", "sec", "cite")
 
     def _resolve_link(kind, target_text, display) -> str:
         # Normalize before the lookup so a `#section` target collapses to the same
@@ -1060,7 +1063,8 @@ def printed_page_keys(session, article) -> list[dict]:
         if direct is None:
             continue
         keys.append({
-            "page": int(direct),
+            # a number the book stars ("89*") is its number
+            "page": int(direct) if str(direct).isdigit() else str(direct),
             "offset": int(off),
             # The FIRST key is the page the article opens on — placed at the
             # body's start structurally, so it needs no signature to be found.

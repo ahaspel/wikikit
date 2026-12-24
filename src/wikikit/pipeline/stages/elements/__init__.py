@@ -417,8 +417,24 @@ def _produce_body(raw, inner, context, inner_registry):
     out = _dehyphenate(re.sub(r"\n{2,}", "«P»", raw))
     sep = "«BR»" if context.parent_label in ("POEM", "PPOEM") else " "
     return _stamp_section_headings(
-        _stamp_see_windows(_stamp_qv_windows(out.replace("\n", sep))),
+        _stamp_see_windows(_stamp_qv_windows(
+            _stamp_cited_names(out.replace("\n", sep)))),
         getattr(context, "prev_marker", ""))
+
+
+def _stamp_cited_names(text: str) -> str:
+    """The names a book cites in its own form (`Corpus.cited_names`), each
+    stamped `«LN[cite]:name|name«/LN»`.  A stamp the book then finds no
+    article for strips to its text."""
+    from wikikit.corpora import current_corpus
+    names = current_corpus().cited_names
+    if names is None:
+        return text
+    out, at = [], 0
+    for a, b in names(text):
+        out += [text[at:a], f"«LN[cite]:{text[a:b]}|{text[a:b]}«/LN»"]
+        at = b
+    return "".join(out) + text[at:]
 
 
 # A `(q.v.)` site: EB's own cue that the preceding words name an EB article.

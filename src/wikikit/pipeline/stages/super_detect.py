@@ -85,10 +85,17 @@ def detect_boundaries(volume: int) -> list[DetectedArticle]:
     # a boundary from the previous article's end.  A boundary known at the walk is
     # carried, never re-derived.
     bounds = [(s, section_at(s), SW._page_before(page_keys, s)) for s in starts]
+    if book.addresses_by_place:                # the nth article to start on its page
+        nth: dict[int, int] = {}
+        for i, (s, _, page) in enumerate(bounds):
+            nth[page] = nth.get(page, 0) + 1
+            bounds[i] = (s, f"article {nth[page]}", page)
 
     out: list[DetectedArticle] = list(plates)
     for i, (bpos, sec, pstart) in enumerate(bounds):
         end = bounds[i + 1][0] if i + 1 < len(bounds) else len(raw_stream)
+        if book.article_end is not None:
+            end = bpos + book.article_end(raw_stream[bpos:end])
         # The article's body: ONE slice of the clean stream, taken as-is.  No
         # section-chrome drop (the tags never entered the stream) and no cutting
         # into per-page pieces — the body is already whole and correct here, and

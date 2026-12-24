@@ -123,6 +123,39 @@ class Corpus:
     #: by, and a biographical dictionary's title is its subject's full name, so
     #: its forenames run on in plain capitals (``ROTHSCHILD, LIONEL NATHAN de``).
     heading_end: Callable[[str, int], int] | None = None
+    #: A TITLE THAT IS NOT BOLD.  ``title_end(opening)`` — where the title at
+    #: the head of this opening ends, or None when it opens with none — for a
+    #: book that sets its title-words another way (Anthon's are small capitals,
+    #: ``{{sc|Craterus}}``).  Such a title keeps the case it is written in: the
+    #: small capitals are the book's dress, not capitals (Craterus, not
+    #: CRATERUS).  None: the title is the bold run at the opening.
+    title_end: Callable[[str], int | None] | None = None
+    #: What tells an article from others of its title: ``title_qualifier(opening)``
+    #: -> "Macedonia" files ALEXANDER III. as "Alexander III (Macedonia)".  It
+    #: joins the plain title (lists, search, links), never the heading, which is
+    #: as printed.
+    title_qualifier: Callable[[str], str | None] | None = None
+    #: WHERE AN ARTICLE ENDS, when short of the next one's start:
+    #: ``article_end(body)`` -> the length of `body` that is the article's.  What
+    #: follows is a heading standing over the NEXT article (a letter's "B.").
+    article_end: Callable[[str], int] | None = None
+    #: ADDRESSES by an article's place on its page ("the third on page 123"),
+    #: not by its title: for a book with no `<section>` names whose titles are
+    #: still being proofread, so that correcting one moves no address.
+    addresses_by_place: bool = False
+    #: THE BOOK'S OWN CROSS-REFERENCES, where it states them in a form of its
+    #: own (Anthon's "(''Vid.'' Leda.)") rather than EB1911's "see" / "q.v.".
+    #: ``cited_names(text)`` -> the (start, end) spans of the names cited in a
+    #: run of produced text, in order;
+    #: ``cite_index(rows)`` takes the article index (index.json's rows) and
+    #: returns ``find(name, self_filename)`` -> the filename a cited name
+    #: means, or None: it stays plain text.  Both or neither.
+    cited_names: Callable[[str], list] | None = None
+    cite_index: Callable[[list], Callable[[str, str], str | None]] | None = None
+    #: ARTICLES THAT BELONG TOGETHER: ``companions(rows)`` -> {filename:
+    #: (words, filename)} — a line under the heading, "words" linked to the
+    #: other (Anthon's Supplement goes on with the dictionary's articles).
+    companions: Callable[[list], dict] | None = None
     #: PLATES — the inserts hook, a classifier and its producer.  ``is_plate``
     #: reads one raw leaf and says whether it is a plate insert (a page that
     #: stands apart from the running text as its own article); ``plate_title``
@@ -321,6 +354,8 @@ class Corpus:
             raise ValueError(f"{self.key} names only one of is_plate / plate_title: "
                              "a plate the book can recognize but not name, or the "
                              "reverse, is half a hook")
+        if (self.cited_names is None) != (self.cite_index is None):
+            raise ValueError(f"{self.key} names only one of cited_names / cite_index")
         if (self.page_scan is None) != (self.page_scan_url is None):
             raise ValueError(f"{self.key} names only one of page_scan / page_scan_url: "
                              "a transcription must name the scan it was read from")
