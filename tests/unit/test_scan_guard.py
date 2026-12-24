@@ -114,3 +114,36 @@ def test_a_figures_ink_is_no_type():
     fig = Item("figure", (0, 200, 700, 400), 1, "c1f1")
     half = " ".join(["word"] * 70) + "\n\n[[FIGURE]]"             # ~6 lines of type
     assert check_reading(im, STRIP, half, [fig]) is None
+
+
+@pytest.mark.parametrize("note", [
+    "Vit. Gordian. terl.? Transcribe as printed: looks like “terl.” hmm. I’ll write tert.",      # Anthon leaf 918
+    "praetorship... first line continues paragraph, so no ¶.",                                   # leaf 157
+    "Wait—I must keep italics in the first line.",                                               # leaf 1003
+    "Wait — <br> isn't allowed. Let me redo.",                                                   # Century vol 8 leaf 63
+    "¶ isn’t needed at start since first line continues.",                                       # vol 9 leaf 736
+    'Image shows "origiual" — likely a print error. Keep as printed: "origiual".\n\n```',        # vol 8 leaf 49
+])
+def test_the_models_notes_in_a_reading_are_no_reading(note):
+    for text in (note + "\n\n" + GOOD, GOOD + "\n\n" + note):
+        kept, why = transcribe.settle(strip_image(), STRIP, text)
+        assert kept == text and "the model's notes" in why
+
+
+@pytest.mark.parametrize("printed", [
+    "{{smaller block|''Mon.'' I’ll write to her to-morrow.}}",
+    "Whatsoever I should write now, of any passages of these days",
+    "{{right|''Locke'', Education, ¶ 110.}}",
+    "O let me pay To grief and anguish one ''abstemious'' day. Wait a little.",
+    "The type used for title-words in this dictionary is condensed antique; the strip bounded by two lines.",
+])
+def test_print_that_sounds_like_a_note_is_a_reading(printed):
+    text = GOOD + "\n" + printed
+    assert transcribe.settle(strip_image(), STRIP, text) == (text, None)
+
+
+def test_an_empty_code_block_is_an_empty_reading():
+    blank = Image.new("L", (700, 300), 255)
+    item = Item("text", (0, 0, 700, 300), 1, "c1s3")
+    assert transcribe.settle(blank, item, "````\n````") == ("", None)
+    assert transcribe.settle(strip_image(), STRIP, "````\n````") == ("", "empty")

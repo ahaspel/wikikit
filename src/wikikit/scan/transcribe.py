@@ -225,12 +225,30 @@ _COMMENTARY = re.compile(r"(?i)^\s*(?:the|this) (?:strip|image)\b.*\b(?:blank|no
                          r"nothing to transcribe)")
 
 
+#: The model thinking aloud inside a reading ("Hmm. I'll write tert.", "Wait —
+#: <br> is not allowed", "first line continues, so no ¶"), most often before it
+#: starts the text again, or saying it cannot read the strip.  Each phrase is
+#: one it wrote: in about 30 of 3,000 supplied pages of the Anthon and the
+#: Century (2026-12-23), some of them proofread since.  None may be one a book
+#: prints: "I'll write to her" and "I should write" are in the Century's
+#: quotations, so neither is here.
+_NOTES = re.compile(
+    r"(?im)```|\bno ¶|¶ (?:is|isn[’']t|not)\b|<br ?/?> (?:is not|isn[’']t|not) allowed"
+    r"|^(?:but )?wait\s*[—-]|\bhmm\b|\bI must (?:output|keep) (?:only|italics)\b"
+    r"|\blet me (?:redo|re-?read)\b|\b(?:keep|transcribe) as printed\b|\blikely a print error\b"
+    r"|” — (?:printed|likely|mark)\b|\bfirst line (?:is |isn[’']t |not )?(?:contin|a? ?new paragraph|paragraph)"
+    r"|\bthis strip\b.{0,80}\b(?:cropped|transcribe)\b|\b(?:sharper|higher-contrast) (?:or [\w-]+ )?scan\b")
+
+
 def settle(level: Image.Image, item: Item, text: str, figures: list[Item] = ()) -> tuple[str, str | None]:
     """The reading to keep, and why it is not a reading (None if it is).  A
     description of the image where the ink shows nothing printed is the
     model saying "nothing here" in words: the reading is empty.  Where type
-    IS printed, a description is no reading at all.  `figures`: the figure
-    items the text item holds (`figures_of`)."""
+    IS printed, a description is no reading at all, nor is a reading with the
+    model's notes in it (`_NOTES`).  `figures`: the figure items the text item
+    holds (`figures_of`)."""
+    if not text.replace("`", "").strip():
+        text = ""                        # an empty code block: nothing read
     if _COMMENTARY.search(text):
         lines, _ = _type_lines(level, item, figures)
         return ("", None) if not lines else (text, "a description of the image, not a reading")
@@ -238,6 +256,8 @@ def settle(level: Image.Image, item: Item, text: str, figures: list[Item] = ()) 
         # a page with no running head, its top line ornament (the Century's
         # vol 1 p. 1 under its title banner): nothing printed to read
         return "", None
+    if note := _NOTES.search(text):
+        return text, f"the model's notes in the reading ({note[0].strip()!r})"
     return text, check_reading(level, item, text, figures)
 
 
