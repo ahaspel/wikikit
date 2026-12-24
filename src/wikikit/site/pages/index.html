@@ -577,45 +577,28 @@
       return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
 
-    // Exact-substring matching, case-insensitive. Same behavior as
-    // viewer.html's in-article search: count occurrences, extract
-    // every paragraph containing a match, highlight all matches.
-    // Each emitted snippet also reports `matchIdx` = the 1-based
-    // index (across the whole body, in reading order) of the FIRST
-    // match inside that paragraph. Clicking the snippet in the UI
-    // forwards to viewer.html?q=…&match=<matchIdx> so the reader
-    // lands on the exact highlight.
+    // Every paragraph holding a match, its matches marked (search-api.js's one
+    // matcher, which viewer.html's in-article search uses too).  Each snippet
+    // also reports `matchIdx`, the 1-based index over the whole body, in
+    // reading order, of the FIRST match inside its paragraph: clicking it
+    // forwards to viewer.html?q=…&match=<matchIdx>, so the reader lands on
+    // that very highlight.
     function ftExtractOccurrences(body, query, max) {
       if (!body || !query) return { items: [], total: 0 };
-      const qLow = query.toLowerCase();
       const paras = body.split(/\n+/).map(s => s.trim()).filter(Boolean);
       const CTX = 50;
       const items = [];
-      const qEscRe = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       let runningIdx = 0;  // matches seen before current paragraph
       let totalHitParas = 0;
       for (const para of paras) {
-        const pLow = para.toLowerCase();
-        // Count matches in this paragraph.
-        let pCount = 0;
-        let i = 0;
-        while ((i = pLow.indexOf(qLow, i)) !== -1) { pCount++; i += qLow.length; }
-        if (pCount === 0) continue;
+        const found = BritannicaSearch.findMatches(para, query);
+        if (!found.length) continue;
         totalHitParas++;
         if (items.length < max) {
-          const firstMatchIdx = runningIdx + 1;  // 1-based global
-          const idx = pLow.indexOf(qLow);
-          const s = Math.max(0, idx - CTX);
-          const e = Math.min(para.length, idx + query.length + CTX);
-          const snippet = (s > 0 ? "\u2026" : "") + para.slice(s, e) +
-                          (e < para.length ? "\u2026" : "");
-          const esc = ftEscapeHtml(snippet).replace(
-            new RegExp(`(${qEscRe})`, "gi"),
-            "<mark>$1</mark>"
-          );
-          items.push({ html: esc, matchIdx: firstMatchIdx });
+          items.push({ html: BritannicaSearch.snippet(para, query, CTX, CTX, found[0]),
+                       matchIdx: runningIdx + 1 });
         }
-        runningIdx += pCount;
+        runningIdx += found.length;
       }
       return { items, total: totalHitParas };
     }

@@ -84,7 +84,62 @@
     return hits || [];
   }
 
-  window.BritannicaSearch = { fold, titleRank, ftCountMatches, rankHits };
+  // WHERE q occurs in text, compared as `fold` compares: [start, end) pairs in
+  // the text as printed, so "aeneas" finds the six letters of "Æneas" and a
+  // page can mark them.  The one matcher every snippet and highlight uses.
+  const folded = new Map();                  // a character's fold, once each
+  function findMatches(text, q) {
+    text = String(text || "");
+    const qf = fold(q).trim();
+    if (!qf) return [];
+    let plain = "";
+    const starts = [], ends = [];            // of the character each letter came from
+    for (let i = 0; i < text.length;) {
+      const ch = String.fromCodePoint(text.codePointAt(i)), after = i + ch.length;
+      let f = folded.get(ch);
+      if (f === undefined) folded.set(ch, f = fold(ch));
+      if (!f && /\p{M}/u.test(ch) && ends.length) {   // a loose accent goes with its letter
+        ends[ends.length - 1] = after;
+      }
+      for (let k = 0; k < f.length; k++) { starts.push(i); ends.push(after); }
+      plain += f;
+      i = after;
+    }
+    const found = [];
+    for (let i = plain.indexOf(qf); i !== -1; i = plain.indexOf(qf, i + qf.length)) {
+      const start = starts[i], end = ends[i + qf.length - 1];
+      // two letters of one ligature are one place in the text
+      if (!found.length || start >= found[found.length - 1][1]) found.push([start, end]);
+    }
+    return found;
+  }
+
+  function escapeText(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  // The text as HTML with every match marked.
+  function markMatches(text, q) {
+    let html = "", at = 0;
+    for (const [start, end] of findMatches(text, q)) {
+      html += escapeText(text.slice(at, start)) + `<mark>${escapeText(text.slice(start, end))}</mark>`;
+      at = end;
+    }
+    return html + escapeText(text.slice(at));
+  }
+
+  // The words around one match (the first, unless given), marked.
+  function snippet(text, q, before, after, match) {
+    const m = match || findMatches(text, q)[0];
+    if (!m) return "";
+    const start = Math.max(0, m[0] - before), end = Math.min(text.length, m[1] + after);
+    return (start > 0 ? "\u2026" : "") + markMatches(text.slice(start, end), q)
+      + (end < text.length ? "\u2026" : "");
+  }
+
+  window.BritannicaSearch = { fold, titleRank, ftCountMatches, rankHits,
+    findMatches, markMatches, snippet };
 
   function createSearchClient(meiliUrl, meiliKey) {
     async function searchFulltext(q, options) {

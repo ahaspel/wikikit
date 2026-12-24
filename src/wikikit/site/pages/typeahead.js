@@ -42,17 +42,7 @@ function initTypeahead({
 
 
   function makeSnippet(body, q) {
-    if (!body) return "";
-    const lower = body.toLowerCase();
-    const ql = q.toLowerCase();
-    const idx = lower.indexOf(ql);
-    if (idx < 0) return "";
-    const start = Math.max(0, idx - 30);
-    const end = Math.min(body.length, idx + ql.length + 50);
-    const before = escapeHtml(body.slice(start, idx));
-    const match = escapeHtml(body.slice(idx, idx + ql.length));
-    const after = escapeHtml(body.slice(idx + ql.length, end));
-    return (start > 0 ? "…" : "") + before + `<mark>${match}</mark>` + after + (end < body.length ? "…" : "");
+    return BritannicaSearch.snippet(body || "", q, 30, 50);
   }
 
   function navigateTo(item) {

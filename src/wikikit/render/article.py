@@ -464,6 +464,11 @@ _BYLINE_RE = re.compile(r'<div class="contributors">By .*?</div>', re.S)
 _HEADER_LINE_RE = re.compile(r'</h1>\s*<div\b[^>]*>.*?</div>', re.S)
 
 
+def notes_list(items: str) -> str:
+    """The Notes at an article's or a page's foot, round its `<li>` items."""
+    return f'<div class="footnotes"><h3>Notes</h3><ol>{items}</ol></div>'
+
+
 def insert_after_byline(body: str, fragment: str) -> str:
     """Splice `fragment` into the article header, after the byline.
 
@@ -667,7 +672,7 @@ def render_article(article, *, target="site", epub_bundled=None):
                 f'href="#">{fn["num"]}.</a> {format_footnote_text(fn["text"], ctx)}</li>'
                 for fn in ctx.collected_footnotes
             )
-            footnotes_html = f'<div class="footnotes"><h3>Notes</h3><ol>{lis}</ol></div>'
+            footnotes_html = notes_list(lis)
 
     xref_card = (f'<div class="card">\n          <h2>Cross-references</h2>\n'
                  f"          {xref_html}\n        </div>") if xref_html else ""
