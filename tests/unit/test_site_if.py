@@ -24,3 +24,15 @@ def test_a_condition_it_does_not_know_and_one_left_open_are_errors():
         B.fill("@@if maps@@x@@end@@", "t")
     with pytest.raises((ValueError, KeyError)):
         B.fill("@@if volumes@@x", "t")
+
+
+def test_a_book_with_a_face_of_its_own_gets_it_and_not_the_engines(monkeypatch, tmp_path):
+    text = "@@if engine_face@@didot @@end@@@@if own_face@@linked @@end@@@@text_face|css@@"
+    book = dataclasses.replace(BARE, site_dir="site")
+    monkeypatch.setattr(B, "current_corpus", lambda: book)
+    monkeypatch.setattr(B, "book_root", lambda: tmp_path)
+    (tmp_path / "site").mkdir()
+    assert B.fill(text, "t") == 'didot "Greek Didot", Georgia'
+    book = dataclasses.replace(book, text_face='"Gentium Plus", Georgia')
+    (tmp_path / "site" / B.FACE).write_text("", encoding="utf-8")
+    assert B.fill(text, "t") == 'linked "Gentium Plus", Georgia'

@@ -24,13 +24,16 @@ PAGES = Path(__file__).resolve().parent / "pages"
 #: The book's names a page may ask for — the only tokens `fill` accepts.
 FIELDS = frozenset({"work_name", "edition_label", "monogram", "search_key",
                     "search_index", "analytics_code", "volume_scans_url",
-                    "contributor_example", "root"})
+                    "contributor_example", "root", "text_face"})
 
 #: What the engine's pages link to that only the book can supply.
 BOOK_PAGES = frozenset({"home.html", "ancillary.html", "download.html", "favicon.svg"})
 
 #: The kinds of file a book's site folder serves; its builders stay behind.
-SERVED = frozenset({".html", ".js", ".css", ".svg", ".jpg", ".png"})
+SERVED = frozenset({".html", ".js", ".css", ".svg", ".jpg", ".png", ".woff2"})
+
+#: A book's own text face (`Corpus.text_face`): its @font-face rules.
+FACE = "face.css"
 
 #: The engine pages whose `@@name@@` tokens are filled; any other engine file
 #: (the Greek face's fonts and their licence) is served as it is.
@@ -40,8 +43,9 @@ FILLED = frozenset({".html", ".js"})
 #: generates it from the corpus, into the assembled folder.
 STAMP = "build-stamp.js"
 
-# `@@name@@` in HTML text or an attribute; `@@name|js@@` inside a JS string.
-_TOKEN = re.compile(r"@@([a-z_]+)(\|js)?@@")
+# `@@name@@` in HTML text or an attribute; `@@name|js@@` inside a JS string;
+# `@@name|css@@` in a style sheet, as it stands.
+_TOKEN = re.compile(r"@@([a-z_]+)(\|js|\|css)?@@")
 
 
 # `@@if name@@ … @@end@@`: kept only for a book that has the thing named.
@@ -50,10 +54,14 @@ _IF = re.compile(r"@@if ([a-z_]+)@@(.*?)@@end@@", re.S)
 
 def _book_has(name: str) -> bool:
     """What the engine's pages may ask of a book, so that they offer a reader
-    only what it has: volumes to choose among, contributors, topics, plates."""
+    only what it has: volumes to choose among, contributors, topics, plates;
+    and whether its text face is its own or the engine's (Georgia, Greek in Didot)."""
     corpus = current_corpus()
-    if name == "topics":
-        return (book_root() / corpus.need("site_dir") / "topics.html").is_file()
+    if name in ("topics", "own_face", "engine_face"):
+        folder = book_root() / corpus.need("site_dir")
+        if name == "topics":
+            return (folder / "topics.html").is_file()
+        return (folder / FACE).is_file() == (name == "own_face")
     return {"volumes": len(corpus.pages) != 1, "one_volume": len(corpus.pages) == 1,
             "contributors": corpus.bind_contributors is not None,
             "plates": corpus.is_plate is not None}[name]
@@ -86,11 +94,13 @@ def fill(text: str, source: str) -> str:
     corpus = current_corpus()
 
     def one(m: re.Match) -> str:
-        name, js = m.groups()
+        name, form = m.groups()
         if name not in FIELDS:
             raise KeyError(f"{source}: @@{name}@@ is not a site field")
         value = corpus.need(name)
-        return _js(value) if js else _html(value)
+        if form == "|css":
+            return value
+        return _js(value) if form else _html(value)
 
     text = _IF.sub(lambda m: m.group(2) if _book_has(m.group(1)) else "", text)
     if "@@" in _TOKEN.sub("", text):

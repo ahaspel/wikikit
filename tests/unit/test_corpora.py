@@ -114,7 +114,7 @@ def test_every_field_is_read_by_something():
                       "cited_names", "cite_index", "companions",
                       "work_name", "edition_label", "monogram", "search_key", "search_index",
                       "analytics_code", "volume_scans_url", "contributor_example",
-                      "site_dir", "page_scan", "page_scan_url", "page_layout", "page_sections", "scan_constructs",
+                      "site_dir", "text_face", "page_scan", "page_scan_url", "page_layout", "page_sections", "scan_constructs",
                       "supplied_replaces_text_at", "curly_quotes", "curly_readings",
                       "captions_small", "text_rules", "key", "title", "scan_name", "article_starts",
                       "is_plate", "plate_title", "alias_sources",

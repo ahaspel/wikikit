@@ -296,6 +296,10 @@ class Corpus:
     analytics_code: str | None = None   # "britannica11" — the GoatCounter site
     volume_scans_url: str | None = None  # one volume's scans; `{vol}` = 2 digits
     contributor_example: str | None = None  # "Chisholm" — the search help's `by:`
+    # The reader's text face, as CSS names it.  A book whose text Georgia cannot
+    # set names its own, and ships it: `face.css` (the @font-face rules) and the
+    # font files, in its site folder.
+    text_face: str = '"Greek Didot", Georgia'
     site_dir: str | None = None         # "tools/viewer" — the book's own pages
 
     def data_path(self, name: str) -> Path:
