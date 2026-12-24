@@ -31,6 +31,7 @@
   "@@root|js@@/index.html",
   "@@root|js@@/search-api",
   "@@search_key|js@@",
+  "Bearer {}",
   "Failed to load: ${err.message}",
   "MJSVGSLOT{}ENDSLOT",
   "Unknown shape: {}",

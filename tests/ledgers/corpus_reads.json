@@ -5,6 +5,7 @@
   "src/wikikit/epub/build.py": "enumerates article STEMS for the EPUB (`_STEM_RE` excludes the non-articles); reads no payload here — the build reports its own counts",
   "src/wikikit/export/download.py": "reads the corpus through load_corpus; its globs are over the download OUTPUT dir, not the article dir",
   "src/wikikit/mdx/navigation.py": "reads no payload at all: it names ONE file in the article dir, the contributor roster `contributors.json`, and its only glob is over `tools/viewer/readers-guide*.html`.  The file-level rule pairs those two unrelated facts — which is the price of the coarseness that keeps it from being defeated by a constant two lines up",
+  "src/wikikit/site/index_search.py": "ships to the search host as a plain stdlib file, so it cannot import the reader; prints each file it skips, 'Found N' and 'Indexed N'",
   "src/wikikit/site/stamp.py": "hashes files for a build stamp — never reads a payload"
  },
  "raw source pages": {

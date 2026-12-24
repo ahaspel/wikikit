@@ -27,8 +27,7 @@ FIELDS = frozenset({"work_name", "edition_label", "monogram", "search_key",
                     "contributor_example", "root"})
 
 #: What the engine's pages link to that only the book can supply.
-BOOK_PAGES = frozenset({"home.html", "ancillary.html", "download.html", "topics.html",
-                        "favicon.svg"})
+BOOK_PAGES = frozenset({"home.html", "ancillary.html", "download.html", "favicon.svg"})
 
 #: The kinds of file a book's site folder serves; its builders stay behind.
 SERVED = frozenset({".html", ".js", ".css", ".svg", ".jpg", ".png"})
@@ -43,6 +42,21 @@ STAMP = "build-stamp.js"
 
 # `@@name@@` in HTML text or an attribute; `@@name|js@@` inside a JS string.
 _TOKEN = re.compile(r"@@([a-z_]+)(\|js)?@@")
+
+
+# `@@if name@@ … @@end@@`: kept only for a book that has the thing named.
+_IF = re.compile(r"@@if ([a-z_]+)@@(.*?)@@end@@", re.S)
+
+
+def _book_has(name: str) -> bool:
+    """What the engine's pages may ask of a book, so that they offer a reader
+    only what it has: volumes to choose among, contributors, topics, plates."""
+    corpus = current_corpus()
+    if name == "topics":
+        return (book_root() / corpus.need("site_dir") / "topics.html").is_file()
+    return {"volumes": len(corpus.pages) != 1, "one_volume": len(corpus.pages) == 1,
+            "contributors": corpus.bind_contributors is not None,
+            "plates": corpus.is_plate is not None}[name]
 
 
 def out_dir() -> Path:
@@ -78,6 +92,7 @@ def fill(text: str, source: str) -> str:
         value = corpus.need(name)
         return _js(value) if js else _html(value)
 
+    text = _IF.sub(lambda m: m.group(2) if _book_has(m.group(1)) else "", text)
     if "@@" in _TOKEN.sub("", text):
         raise ValueError(f"{source}: a malformed @@…@@ token")
     return _TOKEN.sub(one, text)

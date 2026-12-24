@@ -37,7 +37,8 @@
   // both fold away (bodies print curly).
   function fold(s) {
     return String(s || "").toLowerCase().normalize("NFD")
-      .replace(/[̀-ͯ]/g, "").replace(/["“”]/g, "");
+      .replace(/[̀-ͯ]/g, "").replace(/["“”]/g, "")
+      .replace(/æ/g, "ae").replace(/œ/g, "oe");
   }
 
   // Match-quality tier for a title against a query (lower = better):

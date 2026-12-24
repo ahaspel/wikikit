@@ -302,11 +302,11 @@
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
         <h1 style="margin: 0; font-size: 1.3rem; color: #5c4a32;"><a href="@@root@@/home.html" style="color: inherit; text-decoration: none;"><svg viewBox="0 0 32 32" width="32" height="32" style="vertical-align: middle; margin-right: 10px;" aria-hidden="true"><rect x="1" y="1" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1"/><rect x="3.5" y="3.5" width="25" height="25" fill="none" stroke="currentColor" stroke-width="0.6"/><text x="16" y="22" text-anchor="middle" font-family="Georgia, serif" font-size="16" fill="currentColor" style="letter-spacing:-0.3px">@@monogram@@</text></svg><span style="font-variant: small-caps; letter-spacing: 0.06em;">Articles</span> <span style="font-variant: normal; font-style: italic; letter-spacing: 0.02em;">&mdash; @@edition_label@@</span></a></h1>
         <div style="font-size: 0.9rem;">
-          <a href="@@root@@/contributors.html" style="color: var(--link); text-decoration: none;">Contributors</a>
+@@if contributors@@          <a href="@@root@@/contributors.html" style="color: var(--link); text-decoration: none;">Contributors</a>
           &nbsp;&middot;&nbsp;
-          <a href="@@root@@/topics.html" style="color: var(--link); text-decoration: none;">Topics</a>
+@@end@@@@if topics@@          <a href="@@root@@/topics.html" style="color: var(--link); text-decoration: none;">Topics</a>
           &nbsp;&middot;&nbsp;
-          <a href="@@root@@/ancillary.html" style="color: var(--link); text-decoration: none;">Ancillary</a>
+@@end@@          <a href="@@root@@/ancillary.html" style="color: var(--link); text-decoration: none;">Ancillary</a>
           &nbsp;&middot;&nbsp;
           <a href="@@root@@/download.html" style="color: var(--link); text-decoration: none;">Download</a>
         </div>
@@ -327,16 +327,16 @@
         <b>Search operators:</b><br>
         <code>min:1000</code> — articles longer than N words<br>
         <code>max:500</code> — articles shorter than N words<br>
-        <code>vol:15</code> — filter to a specific volume<br>
-        <code>by:@@contributor_example@@</code> — filter by contributor<br>
-        <code>type:plate</code> — only plate pages<br>
-        <code>-word</code> — exclude results containing word<br>
+@@if volumes@@        <code>vol:15</code> — filter to a specific volume<br>
+@@end@@@@if contributors@@        <code>by:@@contributor_example@@</code> — filter by contributor<br>
+@@end@@@@if plates@@        <code>type:plate</code> — only plate pages<br>
+@@end@@        <code>-word</code> — exclude results containing word<br>
         <code>"battle of hastings"</code> — match words in exact order
       </div>
 
       <div style="border-top: 1px solid var(--border); margin: 12px 0 4px;"></div>
       <details id="volume-browse">
-        <summary style="font-size: 0.85rem; font-variant: small-caps; letter-spacing: 0.05em; color: #8b7355; cursor: pointer; padding: 2px 0; list-style: revert;">Browse by Volume</summary>
+        <summary style="font-size: 0.85rem; font-variant: small-caps; letter-spacing: 0.05em; color: #8b7355; cursor: pointer; padding: 2px 0; list-style: revert;">Browse by @@if volumes@@Volume@@end@@@@if one_volume@@Letter@@end@@</summary>
         <div id="volume-bar" class="volume-bar" style="margin-top: 4px;"></div>
       </details>
       <script>
@@ -714,7 +714,7 @@
           }
           return `<div class="result">
             <div class="result-title"><a href="${viewerUrl(hit.filename)}">${titleEsc}</a>${countBadge}</div>
-            <div class="result-meta">Volume ${hit.volume} \u00b7 ${pr}</div>
+            <div class="result-meta">@@if volumes@@Volume ${hit.volume} \u00b7 @@end@@${pr}</div>
             ${occHtml}
           </div>`;
         }).join("");
@@ -847,7 +847,35 @@
       showBrowseResults();
     }
 
-    function showBrowseResults() {
+@@if one_volume@@    // A book in one volume is browsed by its DIVISIONS, a letter or a part each.
+    // volumes.json names the article each one starts with; it runs, in the
+    // book's own order, to the next one's.
+    function buildDivisionBar(bar) {
+      const divisions = (volumesMeta[0] || {}).divisions || [];
+      const inOrder = articles.slice().sort((a, b) => (a.ws_page_start - b.ws_page_start) || (a.id - b.id));
+      const starts = divisions.map(d => inOrder.findIndex(a => a.filename === d.first));
+      bar.style.cssText += ";display:flex;flex-wrap:wrap;gap:4px";
+      divisions.forEach((d, i) => {
+        const arts = inOrder.slice(starts[i], i + 1 < starts.length ? starts[i + 1] : undefined);
+        const btn = document.createElement("button");
+        btn.className = "vol-btn";
+        btn.textContent = d.label;
+        btn.title = `${arts.length.toLocaleString()} article${arts.length === 1 ? "" : "s"}`;
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".vol-btn").forEach(b => b.classList.remove("active"));
+          btn.classList.add("active");
+          hideAllResults();
+          resultsCard.style.display = "none";
+          setResultCount(arts.length);
+          lastFiltered = arts;
+          currentPage = 0;
+          showBrowseResults();
+        });
+        bar.appendChild(btn);
+      });
+    }
+
+@@end@@    function showBrowseResults() {
       browseCard.style.display = "block";
       resultsDivider.style.display = "block";
 
@@ -995,14 +1023,15 @@
       volumesMeta = volumesData;
 
       const artCount = articles.filter(a => (a.article_type || "article") === "article").length;
-      statsEl.textContent = `${artCount.toLocaleString()} articles \u00b7 ${contributors.length.toLocaleString()} contributors`;
+      statsEl.textContent = `${artCount.toLocaleString()} articles@@if contributors@@ \u00b7 ${contributors.length.toLocaleString()} contributors@@end@@`;
 
 
       // Build volume bar
       const volumes = [...new Set(articles.map(a => a.volume))].sort((a, b) => a - b);
       const volBar = document.getElementById("volume-bar");
 
-      for (const v of volumes) {
+@@if one_volume@@      buildDivisionBar(volBar);
+@@end@@@@if volumes@@      for (const v of volumes) {
         const volArts = volArticles(v);
         const range = volRangeWords(volArts);
         const label = range ? `${v}. ${range}` : `Vol ${v}`;
@@ -1019,7 +1048,7 @@
         });
         volBar.appendChild(btn);
       }
-
+@@end@@
       // Handle URL ?q= for direct article search
       const params = new URLSearchParams(window.location.search);
       const urlQuery = params.get("q");
