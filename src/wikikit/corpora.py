@@ -306,6 +306,7 @@ class Corpus:
                                     # label for the enhanced edition's title search
     concept_doi: str | None = None  # the edition's Zenodo CONCEPT DOI — TEI, EPUB; None = not deposited
     dataset_name: str | None = None  # "encyclopaedia-britannica-11th-edition" — the dataset's manifest
+    dataset_repo: str | None = None  # "britannica11/eb1911" — its place on HuggingFace
     search_example: str | None = None  # "waterloo cavalry" — the EPUB's full-text search box
     #: Single-volume builds the cover image is right for.  EB1911's cover is a
     #: photograph of VOLUME I's title page, so it serves the complete edition

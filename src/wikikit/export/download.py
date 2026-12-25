@@ -244,7 +244,7 @@ def build_download(articles_dir: str | None = None,
         for fp in sorted(out.glob("*")):
             tar.add(fp, arcname=f"{slug}/{fp.name}")
     (out.parent / f"{archive.name}.sha256").write_text(
-        f"{_sha256(archive)}  {archive.name}\n", encoding="utf-8")
+        f"{_sha256(archive)}  {archive.name}\n", encoding="utf-8", newline="\n")
 
     return {"articles": n_arts, "xref_edges": n_edges,
             "topic_nodes": len(topic_nodes), "contributors": len(contributors),
@@ -299,7 +299,7 @@ def build_maps_bundle(maps_json: str | None = None,
         for fp in sorted(files):
             tar.add(fp, arcname=f"{top}/{fp.name}")
     (out / f"{archive.name}.sha256").write_text(
-        f"{_sha256(archive)}  {archive.name}\n", encoding="utf-8")
+        f"{_sha256(archive)}  {archive.name}\n", encoding="utf-8", newline="\n")
     return {"maps": len(reg.get("maps", [])), "files": len(files),
             "bytes": archive.stat().st_size, "archive": str(archive)}
 
@@ -410,7 +410,7 @@ def build_tei_bundle(articles_dir: str | None = None,
         for nm in names:
             tar.add(tei_dir / nm, arcname=f"{top}/{nm}")
     (out / f"{archive.name}.sha256").write_text(
-        f"{_sha256(archive)}  {archive.name}\n", encoding="utf-8")
+        f"{_sha256(archive)}  {archive.name}\n", encoding="utf-8", newline="\n")
 
     return {"documents": n, "uncompressed_bytes": total_bytes,
             "archive": str(archive), "archive_bytes": archive.stat().st_size,

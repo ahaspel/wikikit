@@ -17,6 +17,7 @@ import hashlib
 import json
 import mimetypes
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -28,10 +29,11 @@ from typing import NamedTuple
 import boto3
 
 import wikikit.markers
-from wikikit.corpora import current_corpus
+from wikikit.corpora import book_root, current_corpus
 from wikikit.site import stamp
 from wikikit.site.build import assemble_site
 from wikikit.site.hosting import Host
+from wikikit.site.serve import download_home
 
 HERE = Path(__file__).resolve().parent
 # What each kind of file tells a browser.  The pages and the lists are rewritten
@@ -44,6 +46,7 @@ FONT = "public, max-age=2592000"
 LISTS = ("volumes", "scan_map", "printed_pages", "printed_pages_leaf", "classified_toc", "fm_first_content")
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("application/javascript", ".js")
+mimetypes.add_type("text/markdown", ".md")
 
 
 class File(NamedTuple):
@@ -81,6 +84,12 @@ def files() -> list[File]:
     if corpus.has_data("maps.json"):
         out.append(File("data/maps.json", corpus.data("maps.json"), FRESH))
     site = assemble_site()
+    offered = {name: book_root() / folder / name for name, folder in download_home().items()}
+    out += [File(f"download/{name}", p, FRESH) for name, p in offered.items() if p.is_file()]
+    unbuilt = [name for name in re.findall(r'href="/download/([^"]+)"', (site / "download.html").read_text(encoding="utf-8"))
+               if name not in offered or not offered[name].is_file()]
+    if unbuilt:
+        sys.exit(f"STOPPED: the Download page offers what is not built: {', '.join(unbuilt)}")
     stamp.main()
     order = (".woff2", ".txt", ".svg", ".jpg", ".png", ".css", ".js", ".html")
     out += [File(p.name, p, FONT if p.suffix == ".woff2" else FRESH)
@@ -91,6 +100,9 @@ def files() -> list[File]:
 def send(apply: bool) -> None:
     host = Host(apply=False)
     want = files()
+    untyped = [f.key for f in want if mimetypes.guess_type(f.key)[0] is None]
+    if untyped:
+        sys.exit(f"STOPPED: no content type for {', '.join(untyped)}")
     there = {}
     for page in host.s3.get_paginator("list_objects_v2").paginate(Bucket=host.domain):
         there.update({o["Key"]: o["ETag"].strip('"') for o in page.get("Contents", [])})
@@ -110,8 +122,6 @@ def send(apply: bool) -> None:
 
     def put(f: File) -> None:
         kind = mimetypes.guess_type(f.key)[0]
-        if kind is None:
-            raise ValueError(f"{f.key}: no content type")
         if kind.startswith("text/"):
             kind += "; charset=utf-8"
         host.s3.put_object(Bucket=host.domain, Key=f.key, Body=f.body(), ContentType=kind,

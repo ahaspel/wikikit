@@ -91,6 +91,7 @@ def test_every_field_is_read_by_something():
     #   transcriber  export.tei, export.download — the TEI edition's credit
     #   topics      export.download, mdx.build — the classified index
     #   dataset_name  export.download — the dataset's manifest
+    #   dataset_repo  export.huggingface — where the dataset goes
     #   search_example  epub.build — the full-text search box
     #   cite_index, companions  link_resolver.LinkResolver — what they mean; pairs
     #   article_end, addresses_by_place  super_detect.detect_boundaries — an
@@ -118,7 +119,7 @@ def test_every_field_is_read_by_something():
     #   site_dir    site.build — the book's own pages, served beside them
     assert fields == {"title_end", "title_qualifier", "article_end", "addresses_by_place",
                       "cited_names", "cite_index", "article_parts", "companions", "transcription_notice",
-                      "transcriber", "topics", "dataset_name", "search_example",
+                      "transcriber", "topics", "dataset_name", "dataset_repo", "search_example",
                       "work_name", "edition_label", "monogram", "search_key", "search_index",
                       "analytics_code", "volume_scans_url", "contributor_example",
                       "site_dir", "text_face", "page_scan", "page_scan_url", "page_layout", "page_sections", "scan_constructs",

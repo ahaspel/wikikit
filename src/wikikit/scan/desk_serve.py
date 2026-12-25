@@ -436,7 +436,7 @@ def serve_desk(queue, label, port: int = 8020, who: str = "proofreader", links: 
     patches, for the patch screen at /desk/patches."""
     corpus = current_corpus()
     site.Handler.root = corpus.root
-    site.Handler.downloads = site._download_home()
+    site.Handler.downloads = site.download_home()
     site.Handler.log = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / f"{corpus.key}-desk.log"
     Handler.queue = staticmethod(queue)
     Handler.label = staticmethod(label)

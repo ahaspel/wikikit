@@ -38,7 +38,7 @@ def edition_readme(sample=False, native_search=False, *, article_count):
              f'Look up `{help_word}` for contents and navigation.\n\n'
              'Validated in GoldenDict-ng 26.8.0 on Windows. The files use the standard MDX/MDD '
              'format and are not tied to Windows; other readers and operating systems have '
-             'not been verified. Try the sample in your own reader before choosing the full edition.\n\n')
+             'not been verified.\n\n')
     if sample:
         text += (f'This {article_count:,}-article sample exercises {p["sample_exercises"]}. '
                  f'Try {p["sample_try"]}. Links outside the sample are explicitly marked online. '

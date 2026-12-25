@@ -30,7 +30,7 @@ Two jobs in one server:
      /data/{name}.json        → the book's derived file of that name; maps.json,
                                 hand-curated SOURCE, from its data folder
      /data/images/*           → the book's image store
-     /download/{name}         → wherever the build writes it (_download_home):
+     /download/{name}         → wherever the build writes it (download_home):
                                 exactly the set deploy uploads, nothing more
      /search-api/*            → proxied to Meilisearch at 127.0.0.1:7700,
                                 Authorization REWRITTEN to the local dev key
@@ -100,7 +100,7 @@ def current_page(name: str) -> bytes | None:
     return run.stdout
 
 
-def _download_home() -> dict[str, str]:
+def download_home() -> dict[str, str]:
     """/download/ in production is exactly the set deploy copies to the
     bucket's download/ — each bundle from where its builder writes it, plus
     the corpus bundle's manifest and README.  Keyed by basename; a `.sha256`
@@ -288,7 +288,7 @@ class Server(socketserver.ThreadingTCPServer):
 def serve(port: int) -> None:
     corpus = current_corpus()
     Handler.root = corpus.root
-    Handler.downloads = _download_home()
+    Handler.downloads = download_home()
     Handler.log = Path(os.environ.get("LOCALAPPDATA") or tempfile.gettempdir()) / \
         f"{corpus.key}-webserver.log"
     try:
