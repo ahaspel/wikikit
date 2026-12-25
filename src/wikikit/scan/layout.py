@@ -21,6 +21,10 @@ from wikikit.corpora import current_corpus
 class PageLayout:
     #: how many columns the page prints; None: as the ink shows
     columns: int | None = None
+    #: how wide, in pixels of the scan, a column between two others is printed
+    #: (gutter to gutter); the outer ones take in a margin.  Every page of
+    #: `columns` must share it.  None: as the ink shows
+    column_width: int | None = None
     #: each column read in one call, not in strips: type large enough to read
     #: at the scale a whole column arrives at (`wikikit.scan.cut`)
     whole_columns: bool = False

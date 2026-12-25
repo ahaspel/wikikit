@@ -200,6 +200,45 @@ def test_declared_columns_are_cut_at_their_division_not_beside_the_leaders():
     assert all(880 - 140 <= box[2] <= 920 for box in first) and all(880 - 140 <= box[0] <= 920 for box in second)
 
 
+def test_a_shadow_down_the_edge_does_not_hide_the_gutter():
+    """It inks every row, and joined the lines into one with ink everywhere:
+    the page was cut in equal parts, through its columns (Century vol. 2
+    p. 913).  The columns stand off the page's equal parts, as they did there."""
+    im = Image.new("L", (W, H), 255)
+    d = ImageDraw.Draw(im)
+    d.rectangle((60, 60, 400, 60 + LINE), fill=0)
+    for x0, x1 in ((260, 760), (800, 1300), (1340, 1780)):
+        for y in range(TOP, H - 120, LEAD):
+            for x in range(x0, x1 - 30, 40):                          # words, a space after each
+                d.rectangle((x, y, x + 28, y + LINE), fill=0)
+    for y in range(TOP, H - 120, 12 * LEAD):                          # a headword hangs into each
+        d.rectangle((720, y, 810, y + LINE), fill=0)
+        d.rectangle((1260, y, 1350, y + LINE), fill=0)
+    d.rectangle((0, TOP - 40, 24, H), fill=0)
+    p = plan(im, [], angle=0.0, n_columns=3)
+    cuts = [a for a, _ in _columns_of(p)][1:]
+    assert len(cuts) == 2 and 740 <= cuts[0] <= 805 and 1280 <= cuts[1] <= 1345
+
+
+def test_a_column_lost_to_faint_print_is_placed_by_the_declared_width():
+    """The right half of column 1 has faded to nothing: white from its middle
+    to the gutter, which a word overhangs, so the blankest place is inside the
+    column (Century vol. 8 p. 7002).  The other gutter shows, and the book says
+    how far apart they stand."""
+    im = Image.new("L", (W, H), 255)
+    d = ImageDraw.Draw(im)
+    d.rectangle((60, 60, 400, 60 + LINE), fill=0)
+    for x0, x1 in ((60, 480), (650, 1180), (1220, 1740)):
+        for y in range(TOP, H - 120, LEAD):
+            d.rectangle((x0, y, x1, y + LINE), fill=0)
+    for y in range(TOP, H - 120, 8 * LEAD):
+        d.rectangle((560, y, 650, y + LINE), fill=0)
+    free = [a for a, _ in _columns_of(plan(im, [], angle=0.0, n_columns=3))][1:]
+    told = [a for a, _ in _columns_of(plan(im, [], angle=0.0, n_columns=3, column_width=570))][1:]
+    assert free[0] < 560                                             # the ink alone is misled
+    assert 600 <= told[0] <= 655 and 1180 <= told[1] <= 1225
+
+
 def test_one_declared_column_is_the_whole_width():
     p = plan(list_page(title=False), [], angle=0.0, n_columns=1)
     assert len(_columns_of(p)) == 1

@@ -628,11 +628,23 @@ def _ink_across(dark, top, bottom, left, right):
     return smooth, floor
 
 
+#: A page of close type holds about this many lines; a run of inked rows
+#: taller than so many of them is no line but many, joined.
+PAGE_LINES, JOINED_LINES = 100, 4
+
+
 def _lines_inked(dark, top, bottom, left, right):
     """For each pixel column of the text block, the share of its lines with
-    any ink there."""
+    any ink there.  A shadow down the page's edge inks every row and joins the
+    lines into one, which has ink everywhere: no gutter showed, and the page
+    was cut in equal parts through its columns (Century vol. 2 pp. 913, 920,
+    928, 939, 988, 1011).  Joined lines are taken in pieces a line high."""
     block = dark[top:bottom, left:right]
-    lines = runs(block.sum(axis=1) > (right - left) * 0.003)
+    line = max(1, (bottom - top) // PAGE_LINES)
+    lines = []
+    for s, e in runs(block.sum(axis=1) > (right - left) * 0.003):
+        joined = e - s > JOINED_LINES * line
+        lines += [(y, min(e, y + line)) for y in range(s, e, line)] if joined else [(s, e)]
     if not lines:
         return np.zeros(right - left)
     return np.array([block[s:e].any(axis=0) for s, e in lines]).mean(axis=0)
@@ -731,7 +743,37 @@ def _along_the_rule(dark, items, left, right) -> list[Item]:
     return out
 
 
-def columns(dark, top, bottom, left, right, n_columns: int | None = None) -> list[tuple[int, int]]:
+#: Two gutters stand a declared column's width apart to within this many
+#: pixels (the Century's 745: 734-755 on 66 pages of vols. 1-8, 2026-12-25).
+WIDTH_OFF = 24
+
+
+def _spaced(free, windows, column_width: int) -> list[int]:
+    """The blankest places for the gutters, one in each window, each
+    `column_width` from the last to within `WIDTH_OFF`: chosen together, so
+    the gutters that show place the one that does not."""
+    cost, back = np.full(len(free), np.inf), []
+    lo, hi = windows[0]
+    cost[lo:hi] = free[lo:hi]
+    for lo, hi in windows[1:]:
+        now, frm = np.full(len(free), np.inf), np.zeros(len(free), int)
+        for x in range(lo, hi):
+            a, b = max(0, x - column_width - WIDTH_OFF), max(0, x - column_width + WIDTH_OFF + 1)
+            if a < b and np.isfinite(cost[a:b]).any():
+                frm[x] = a + int(np.argmin(cost[a:b]))
+                now[x] = free[x] + cost[frm[x]]
+        back.append(frm)
+        cost = now
+    if not np.isfinite(cost).any():
+        return []
+    cuts = [int(np.argmin(cost))]
+    for frm in reversed(back):
+        cuts.insert(0, int(frm[cuts[0]]))
+    return cuts
+
+
+def columns(dark, top, bottom, left, right, n_columns: int | None = None,
+            column_width: int | None = None) -> list[tuple[int, int]]:
     """Columns from the ink: gutters are where the ink falls far below the
     page's typical density — relative, because skew and hanging headwords leave
     some ink in them.
@@ -740,7 +782,12 @@ def columns(dark, top, bottom, left, right, n_columns: int | None = None) -> lis
     gutters are not looked for everywhere but at the page's divisions — each the
     blankest place near where an equal division falls — because a table of
     short rows (a list of writers) leaves blanks inside a column, beside its dot
-    leaders, that look to the ink like gutters."""
+    leaders, that look to the ink like gutters.
+
+    `column_width`: how wide the book says a column between two others is.  Then
+    the gutters are looked for together, that far apart: a column printed so
+    faint that its edge is lost is placed by the next one's (`_spaced`; Century
+    vol. 8 pp. 6796, 6960, 7002, 7004: cut through column 1)."""
     width = right - left
     if n_columns == 1:
         return [(left, right)]
@@ -758,16 +805,20 @@ def columns(dark, top, bottom, left, right, n_columns: int | None = None) -> lis
         opened = view(np.pad(view(np.pad(share, 3, mode="edge"), 7).min(axis=1), 3, mode="edge"), 7).max(axis=1)
         win = max(5, width // 120)
         free = np.convolve(opened, np.ones(2 * win + 1) / (2 * win + 1), mode="same")
+        windows = [(int(width * (i / n_columns - 0.15)), int(width * (i / n_columns + 0.15)))
+                   for i in range(1, n_columns)]
+        at = _spaced(free, windows, column_width) if column_width and n_columns > 2 else []
         cuts = []
-        for i in range(1, n_columns):
-            lo, hi = int(width * (i / n_columns - 0.15)), int(width * (i / n_columns + 0.15))
+        for i, (lo, hi) in enumerate(windows, 1):
             rx = _column_rule(dark, top, bottom, left + lo, left + hi)
             if rx is not None:                 # the book drew the division: cut on it
                 cuts.append(rx)
                 continue
+            if at:                             # the middle of the white it lies in
+                lo, hi = max(lo, at[i - 1] - WIDTH_OFF), min(hi, at[i - 1] + WIDTH_OFF + 1)
             near = free[lo:hi]
             s, e = min((r for r in runs(near <= near.min() + 0.01)),
-                       key=lambda r: abs(lo + (r[0] + r[1]) / 2 - width * i / n_columns))
+                       key=lambda r: abs(lo + (r[0] + r[1]) / 2 - (at[i - 1] if at else width * i / n_columns)))
             cuts.append(left + lo + (s + e) // 2)
         edges = [left] + cuts + [right]
         return list(zip(edges[:-1], edges[1:]))
@@ -1393,7 +1444,7 @@ def _across(thr, width) -> np.ndarray:
     return np.repeat(thr, TYPE_BAND)[:width][None, :]
 
 
-def type_mask(grey) -> np.ndarray:
+def type_mask(grey, rows=slice(None)) -> np.ndarray:
     """The type, wherever it is printed or scanned faint: where the darkest
     type near a point across the page is lighter than `FAINT_TYPE`, a pixel is
     ink when darker than `FAINT_SHARE` of the way from that type to its paper;
@@ -1401,8 +1452,8 @@ def type_mask(grey) -> np.ndarray:
     took a column whose type fades from grey 64 to 155 across it for paper,
     and its faint half for a gutter (Century vol. 8 p. 6620: column 1 cut in
     two, 59 pages so, 2026-12-02).  For finding the gutters; everything else
-    measures `grey < INK`."""
-    near, paper = _type_near(grey)
+    measures `grey < INK`.  `rows`: the rows whose type is measured."""
+    near, paper = _type_near(grey, rows)
     faint = near + FAINT_SHARE * (paper - near)
     thr = np.where(near > FAINT_TYPE, np.maximum(INK, np.minimum(faint, paper - PAPER_MARGIN)), INK)
     return grey < _across(thr, grey.shape[1])
@@ -1434,19 +1485,26 @@ def black_mask(grey, rows=slice(None)) -> np.ndarray:
     return grey < _across(thr, grey.shape[1])
 
 
-def page_columns(level: Image.Image, n_columns: int | None = None) -> list[tuple[int, int]]:
+#: `plan`: the gutters are measured on the rows no figure holds, if those are
+#: at least this share of them; where figures stand in nearly every row, two
+#: lines of type clear of them show no gutter (Century vol. 8 p. 6751)
+CLEAR_ROWS = 0.1
+
+
+def page_columns(level: Image.Image, n_columns: int | None = None,
+                 column_width: int | None = None) -> list[tuple[int, int]]:
     """The column extents of a deskewed page — as many as the book says it
     prints (`n_columns`), else as the ink shows (`columns`), the ink taken as
     `type_mask` takes it."""
     grey = levels(level)
     _, split, bottom, left, right = _frame(grey)
-    return columns(type_mask(grey), split, bottom, left, right, n_columns)
+    return columns(type_mask(grey), split, bottom, left, right, n_columns, column_width)
 
 
 def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
          angle: float | None = None, n_columns: int | None = None,
          across: list | tuple = (), gutter: list | tuple = (),
-         cuts: tuple[int, ...] = ()) -> Plan:
+         cuts: tuple[int, ...] = (), column_width: int | None = None) -> Plan:
     """The page cut into reading-order items.  `figures` are the located figures
     (`wikikit.scan.figures`), in page pixels of the DESKEWED page: each
     {"box", "caption" | None, "inset"}; an empty list is a page with none.
@@ -1458,6 +1516,7 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
     `Plan.crossing`; it moves no cut.
     `n_columns`: how many columns the book says this page prints (`columns`) —
     for a page whose ink misleads the gutter finder; None, as the ink shows.
+    `column_width`: how wide it says a column is (`columns`).
     `cuts`: where the book says the page divides (`layout.PageLayout.cuts`):
     nothing is measured but the page's sides, and no figure is cropped.
 
@@ -1485,14 +1544,19 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
     # p1052, 127 px: column 2's first letters cut off down the page).
     # The type as `type_mask` takes it, faint or not.
     page_type = type_mask(grey)
-    type_ink = page_type.copy()
+    # Nor is the type measured there: an engraving's black beside a faint
+    # column passed for its type's, and the column for paper (Century vol. 8
+    # pp. 6788, 6796).
+    clear = np.ones(len(grey), bool)
     for f in figures:
         y0, y1 = _figure_span(f)
-        type_ink[max(0, y0 - FIGURE_PAD):y1 + FIGURE_PAD] = False
+        clear[max(0, y0 - FIGURE_PAD):y1 + FIGURE_PAD] = False
+    type_ink = type_mask(grey, clear) if figures and clear.any() else page_type.copy()
+    type_ink[~clear] = False
 
     def columns_of(y0, y1):
-        ink = type_ink if type_ink[y0:y1, left:right].any() else page_type
-        return columns(ink, y0, y1, left, right, n_columns)
+        ink = type_ink if clear[y0:y1].mean() >= CLEAR_ROWS and type_ink[y0:y1, left:right].any() else page_type
+        return columns(ink, y0, y1, left, right, n_columns, column_width)
 
     whole = columns_of(split, bottom)
     # The running head ends over each column where the column's own piece of

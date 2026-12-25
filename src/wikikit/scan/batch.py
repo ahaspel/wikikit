@@ -192,7 +192,7 @@ def _page_requests(pid: str, ps: dict, scans) -> dict[str, dict]:
         reqs[f"{pid}_loc_0"] = request(img, prompt, max_tokens)
         return reqs
     if len(ps["refined"]) < len(ps["rough"]):
-        cols = cut.page_columns(level, layout.columns)
+        cols = cut.page_columns(level, layout.columns, layout.column_width)
         for i, f in enumerate(ps["rough"]):
             if str(i) not in ps["refined"]:
                 img, prompt, max_tokens, window = figures.refine_request(level, f, figures.column_of(f, cols))
@@ -205,7 +205,7 @@ def _page_requests(pid: str, ps: dict, scans) -> dict[str, dict]:
         figs = [ps["refined"][str(i)] for i in range(len(ps["rough"]))]
         plan = cut.plan(level, figs, max_h=layout.max_h, angle=0.0, across=ps.get("across") or [],
                         n_columns=layout.columns, gutter=ps.get("gutter") or [],
-                        cuts=layout.cuts)
+                        cuts=layout.cuts, column_width=layout.column_width)
         ps["figures"] = figs
         ps["items"] = [{"name": it.name, "kind": it.kind, "column": it.column, "box": list(it.box)}
                        for it in plan.items]

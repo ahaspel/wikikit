@@ -27,9 +27,9 @@ def cut_page(img: Image.Image, layout: PageLayout = PageLayout()) -> CutPage:
     level = cut.deskew(img, angle)
     if cut.without_text(level):                      # no call for a blank leaf
         return CutPage(level, cut.Plan(angle, []), [], [], [])
-    figs, across = figures.find(level, cut.page_columns(level, layout.columns))
+    figs, across = figures.find(level, cut.page_columns(level, layout.columns, layout.column_width))
     gut = figures.gutter(level) if layout.columns_only else []
     p = cut.plan(level, figs, max_h=layout.max_h, angle=0.0, n_columns=layout.columns,
-                 across=across, gutter=gut, cuts=layout.cuts)
+                 across=across, gutter=gut, cuts=layout.cuts, column_width=layout.column_width)
     p.angle = angle
     return CutPage(level, p, figs, across, gut)
