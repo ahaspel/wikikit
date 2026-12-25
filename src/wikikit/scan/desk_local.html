@@ -327,14 +327,59 @@ async function save() {
   } catch (e) { setStatus(`Not saved: ${e.message}`, "error"); }
 }
 
-async function openPage(i) {
+// ── a link to words on a page (#V-P/words) ─────────────────────────────
+function linked() {
+  let h = location.hash.slice(1);
+  try { h = decodeURIComponent(h); } catch (e) {}
+  const cut = h.indexOf("/");
+  return cut < 0 ? { page: h, words: "" } : { page: h.slice(0, cut), words: h.slice(cut + 1) };
+}
+// the words as they stand in a text, whatever markup, points or spaces lie between them
+function findWords(text, words) {
+  const w = words.match(/[\p{L}\p{N}\p{M}]+/gu);
+  if (!w) return null;
+  const between = "(?:\\{\\{[\\w ]+\\||</?\\w[^<>]*>|[^\\p{L}\\p{N}\\p{M}])*";
+  const m = new RegExp("(?<![\\p{L}\\p{N}])" + w.join(between) + "(?![\\p{L}\\p{N}])", "u").exec(text);
+  return m && { start: m.index, end: m.index + m[0].length };
+}
+// the source: the words selected, in the middle of the box.  The scan: the
+// strip whose reading holds them, as far down it as they stand in that reading
+function showWords(words) {
+  if (!words) return;
+  const ta = $("text"), at = findWords(ta.value, words);
+  if (!at) { setStatus(`Not found in the text: ${words}`, "error"); return; }
+  // the browser brings a selection into view only when text ends at it
+  const whole = ta.value;
+  ta.value = whole.slice(0, at.end); ta.scrollTop = ta.scrollHeight;
+  const y = ta.scrollTop;
+  ta.value = whole; ta.focus({ preventScroll: true }); ta.setSelectionRange(at.start, at.end);
+  ta.scrollTop = y ? y + ta.clientHeight / 2 : 0;
+  // the reading may lack a word the text was given since: then their first half, or their last
+  const w = words.split(/\s+/), h = Math.ceil(w.length / 2);
+  let strip = null;
+  for (const some of [words, w.slice(0, h).join(" "), w.slice(-h).join(" ")]) {
+    strip = strip || (state.page.strips || []).map(s => ({ ...s, at: findWords(s.text, some) })).find(s => s.at);
+  }
+  if (!strip) return;
+  const img = document.querySelector(".scan img"), box = img.parentElement;
+  const go = () => {
+    if (state.zoom < 2) box.parentElement.querySelector('[data-zoom="2"]').click();
+    const k = img.clientWidth / img.naturalWidth, [x0, y0, x1, y1] = strip.box;
+    box.scrollLeft = (x0 + x1) / 2 * k - box.clientWidth / 2;
+    box.scrollTop = (y0 + (y1 - y0) * strip.at.start / strip.text.length) * k - box.clientHeight / 2;
+  };
+  if (img.complete && img.naturalWidth) go(); else img.addEventListener("load", go, { once: true });
+}
+
+async function openPage(i, words = "") {
   const q = state.queue[i];
   if (!q) return;
   state.page = await api(`/desk/api/page/${q.volume}/${q.page}`);
-  location.hash = key(q.volume, q.page);
+  if (!words) location.hash = key(q.volume, q.page);
   drawQueue();
   try { await syncDraft(); } catch (e) { setStatus(`Preview failed: ${e.message}`, "error"); }
   drawPage();
+  showWords(words);
 }
 
 // ── going back ─────────────────────────────────────────────────────────
@@ -381,8 +426,11 @@ document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); save(); }
 });
 window.addEventListener("hashchange", () => {
-  const i = state.queue.findIndex(q => key(q.volume, q.page) === location.hash.slice(1));
-  if (i >= 0 && !(state.page && key(state.page.volume, state.page.page) === location.hash.slice(1))) openPage(i);
+  const { page, words } = linked();
+  const i = state.queue.findIndex(q => key(q.volume, q.page) === page);
+  if (i < 0) return;
+  if (state.page && key(state.page.volume, state.page.page) === page) showWords(words);
+  else openPage(i, words);
 });
 window.addEventListener("beforeunload", e => { if (Object.keys(state.edits).length) e.preventDefault(); });
 new ResizeObserver(() => document.documentElement.style.setProperty(
@@ -392,9 +440,9 @@ new ResizeObserver(() => document.documentElement.style.setProperty(
   try {
     await loadQueue();
     if (!state.queue.length) { $("main").innerHTML = `<div class="empty">Nothing waits to be proofread.</div>`; return; }
-    const want = location.hash.slice(1);
-    const i = Math.max(0, state.queue.findIndex(q => key(q.volume, q.page) === want));
-    await openPage(i);
+    const { page, words } = linked();
+    const i = state.queue.findIndex(q => key(q.volume, q.page) === page);
+    await openPage(Math.max(0, i), i < 0 ? "" : words);
   } catch (e) { setStatus(`Could not load the desk: ${e.message}`, "error"); }
 })();
 </script>

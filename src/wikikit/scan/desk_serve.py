@@ -15,7 +15,8 @@ save while a rebuild runs.
 
 Routes, beside everything the site server answers (`wikikit.site.serve`):
 
-    /desk                           the desk page
+    /desk                           the desk page; /desk#V-P opens a page, and
+                                    /desk#V-P/WORDS at those words
     /desk/api/queue                 the pages waiting, with their progress
     /desk/api/page/V/P              one page: its head, text and check
     /desk/scan/V/P.jpg              its scan, levelled
@@ -230,6 +231,10 @@ class Handler(site.Handler):
                 "checked": supplied.level(payload) >= 3, "notes": desk.page_notes(payload),
                 "constructs": [{"name": c.name, "open": c.open, "close": c.close, "says": c.says,
                                 "args": list(c.args)} for c in constructs()],
+                # where each reading stands on the levelled scan: a link to
+                # words shows the scan there
+                "strips": [{"box": i["box"], "text": payload["provenance"].get("readings", {}).get(i["name"]) or ""}
+                           for i in payload["provenance"].get("items", []) if i["kind"] == "text"],
                 "saves": [h.stem for h in self._history(vol, pg)]}
 
     def _queue(self) -> list[dict]:

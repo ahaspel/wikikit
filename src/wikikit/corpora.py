@@ -145,13 +145,21 @@ class Corpus:
     addresses_by_place: bool = False
     #: THE BOOK'S OWN CROSS-REFERENCES, where it states them in a form of its
     #: own (Anthon's "(''Vid.'' Leda.)") rather than EB1911's "see" / "q.v.".
-    #: ``cited_names(text)`` -> the (start, end) spans of the names cited in a
-    #: run of produced text, in order;
+    #: ``cited_names(body)`` -> the (start, end) spans of the names cited in an
+    #: article's walked body, in order, each with the number of the part it means — or
+    #: (start, end, name) where the words alone do not say it ("preceding
+    #: article", in part II of an article);
     #: ``cite_index(rows)`` takes the article index (index.json's rows) and
-    #: returns ``find(name, self_filename)`` -> the filename a cited name
-    #: means, or None: it stays plain text.  Both or neither.
+    #: returns ``find(name, self_filename)`` -> what a cited name means: a
+    #: filename, or (filename, part) — the link lands on that part where the
+    #: article has it, else on the article — or None: it stays plain text.  A
+    #: book with these reads no "see" or "compare" as a reference.  Both or neither.
     cited_names: Callable[[str], list] | None = None
-    cite_index: Callable[[list], Callable[[str, str], str | None]] | None = None
+    cite_index: Callable[[list], Callable[[str, str], str | tuple | None]] | None = None
+    #: THE PARTS OF AN ARTICLE the book numbers in its running text (Anthon's
+    #: "—II. A king of Thebes"): ``article_parts(body)`` -> [(position, name)]
+    #: over the walked body.  Each is an anchor `cite_index` can name.
+    article_parts: Callable[[str], list] | None = None
     #: ARTICLES THAT BELONG TOGETHER: ``companions(rows)`` -> {filename:
     #: (words, filename)} — a line under the heading, "words" linked to the
     #: other (Anthon's Supplement goes on with the dictionary's articles).

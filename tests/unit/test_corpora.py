@@ -85,7 +85,8 @@ def test_every_field_is_read_by_something():
     #   heading_end  elements._title._title_span — where a heading ends
     #   title_end   elements._title._title_span — the title of a book that sets none in bold
     #   title_qualifier  transform_articles.walk_article — what tells namesakes apart
-    #   cited_names  elements._stamp_cited_names — the book's own references
+    #   cited_names, article_parts  elements._book_refs — the book's own
+    #               references, and the numbered parts they point to
     #   cite_index, companions  link_resolver.LinkResolver — what they mean; pairs
     #   article_end, addresses_by_place  super_detect.detect_boundaries — an
     #               article short of the next's start; an address without its title
@@ -111,7 +112,7 @@ def test_every_field_is_read_by_something():
     #               of the engine's site pages
     #   site_dir    site.build — the book's own pages, served beside them
     assert fields == {"title_end", "title_qualifier", "article_end", "addresses_by_place",
-                      "cited_names", "cite_index", "companions",
+                      "cited_names", "cite_index", "article_parts", "companions",
                       "work_name", "edition_label", "monogram", "search_key", "search_index",
                       "analytics_code", "volume_scans_url", "contributor_example",
                       "site_dir", "text_face", "page_scan", "page_scan_url", "page_layout", "page_sections", "scan_constructs",

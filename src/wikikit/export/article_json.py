@@ -808,7 +808,7 @@ def _xrefs_from_body(body, article_id, resolver, fn_to_id=None, self_fn=None):
             section = None
         elif m["xref_type"] == "cite":
             # The book's own reference, and its own index of what it means.
-            fn, section = resolver.cited(display or m["normalized_target"], self_fn), None
+            fn, section = resolver.resolve_cited(display or m["normalized_target"], self_fn)
         elif m["xref_type"] == "section":
             # The heading the book prints after a name ("see MEXICO: History"):
             # the article the NAME bound (it precedes), at that heading — or

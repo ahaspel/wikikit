@@ -484,6 +484,18 @@ class LinkResolver:
         sec = match_section(self._article_sections(fn), heading)
         return (sec.get("slug") or None) if sec else None
 
+    def resolve_cited(self, name: str, self_fn: str):
+        """The book's own reference -> (filename, section slug): the part it
+        names where the article has one, else the article; (None, None) for a
+        name the book has no article for, or for this article and no part."""
+        found = self.cited(name, self_fn)
+        fn, part = found if isinstance(found, tuple) else (found, None)
+        slug = None
+        if fn and part:
+            slug = next((s["slug"] for s in self._article_sections(fn)
+                         if s.get("title") == part), None)
+        return (None, None) if fn == self_fn and slug is None else (fn, slug)
+
     # -- 1. sections (a separate pass) --------------------------------------
     def _resolve_sect(self, raw: str):
         """`X § Y` -> a DEDICATED `{demonym} Y` article (Russia § Lit -> RUSSIAN

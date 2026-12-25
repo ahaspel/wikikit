@@ -29,6 +29,11 @@ book's desk.css: its faces and what its print does that others' does not), and
     give PERSON VOL:PAGE[-PAGE] ...
         these pages are PERSON's to proofread from now on: all but any already
         proofread, which stay with whoever did them
+    serve [PORT] [VOL:PAGE[-PAGE] ... | FILE]
+        the desk on this computer (wikikit.scan.desk_serve), every page of the
+        text or those named, in the book's order whoever's they are; FILE is a
+        page of links to the desk (/desk#VOL-PAGE...), whose pages are shown.
+        A save writes the page here, with no branch or send between
 """
 from __future__ import annotations
 
@@ -213,6 +218,22 @@ def give(person: str, pages: set[tuple[int, int]]) -> None:
             print(f"  {why}, left alone: {', '.join(which)}")
 
 
+def desk_here(book: DeskBook, port: int, args: list[str]) -> None:
+    import re
+    import subprocess
+
+    from wikikit.scan.desk_serve import serve_desk
+    if len(args) == 1 and Path(args[0]).is_file():
+        only = {(int(v), int(p)) for v, p in
+                re.findall(r"/desk#(\d+)-(\d+)", Path(args[0]).read_text(encoding="utf-8"))}
+    else:
+        only = named_pages(args)
+    pages = [k for k in _pages() if (k in only if only else k[1] >= book.starts.get(k[0], 1))]
+    who = subprocess.run(["git", "config", "user.name"], capture_output=True, text=True).stdout.strip()
+    print(f"{len(pages)} pages", flush=True)
+    serve_desk(lambda: pages, book.label, port, who or "proofreader", links=False)
+
+
 def main(book: DeskBook, args: list[str], doc: str | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8")
     if args[:1] == ["site"] and len(args) >= 4:
@@ -225,6 +246,9 @@ def main(book: DeskBook, args: list[str], doc: str | None = None) -> int:
         apply(Path(args[1]), named_pages(args[2:]))
     elif args[:1] == ["give"] and len(args) >= 3:
         give(args[1], named_pages(args[2:]))
+    elif args[:1] == ["serve"]:
+        port = int(args[1]) if len(args) > 1 and args[1].isdigit() else 8020
+        desk_here(book, port, [a for a in args[1:] if not a.isdigit()])
     else:
         print(doc or __doc__)
         return 2
