@@ -484,7 +484,14 @@ def bundle_math_png(body, dst_dir, seen):
 _NUDGE = 0     # set per build via build_epub(nudge=); shifts every chunk's byte offsets
 
 
+#: The end of a piece of text that stands on its own line.
+_BLOCK_END_RE = re.compile(r"</(?:li|p|div|h[1-6]|td|th|tr|dt|dd|caption|figcaption|blockquote)>(?=<)")
+
+
 def xhtml_doc(title, body):
+    # A reader's own search reads a page's raw text, where only whitespace parts
+    # one block from the next: without it a list reads PINDARPLATOPLUTARCH.
+    body = _BLOCK_END_RE.sub(lambda m: m[0] + "\n", body)
     # The nudge comment exists to dislodge a POSITIONAL Amazon-converter bug: a
     # byte-offset-dependent silent ET rejection (CASTANETS — the identical span
     # passed when shifted).  Undetectable locally; any global offset shift clears
@@ -659,6 +666,11 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     assignment = {}          # stem -> [chunk index per piece]
     anchor_map = {}          # anchor id -> chunk file (article anchors, sections, split-article ids)
     chunk_titles = {}        # chunk index -> [first title, last title] (reader-visible doc titles)
+
+    def chunk_title(n):
+        first, last = chunk_titles.get(n, ("", ""))
+        return (first if first == last else f"{first} – {last}") or chunk_name(n)[:-6]
+
     chunk_idx, chunk_size = 0, 0
     n_pieces_total = 0
     first_chunk_of_vol, first_stem_of_vol = {}, {}
@@ -752,6 +764,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     for stem in spine_stems:
         by_letter.setdefault(_letter_of(meta[stem]["title"]), []).append(stem)
     letter_files = []           # every range page, for manifest/spine
+    index_titles = {}        # index page -> its letter and span
     index_parts = []
 
     def _fold_title(t):
@@ -780,6 +793,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
                 f"<h1>{_html.escape(letter)} <span class=\"index-range\">{label}</span></h1>"
                 f"<ul>{lis}</ul>"))
             letter_files.append((letter, fname))
+            index_titles[fname] = f"{letter} · {first if first == last else f'{first}–{last}'}"
             links.append(f'<a href="{fname}">{label}</a>')
         index_parts.append(f"<h2>{_html.escape(letter)}</h2>"
                            f'<p class="index-ranges">{" ".join(links)}</p>')
@@ -882,7 +896,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
             '</a> to find articles by title.</p>'
             '<div id="box" style="display:none">'
             '<p><input type="text" id="q" placeholder="Type or tap letters below…" '
-            'style="width:100%;font-size:1.1em;padding:0.3em"/></p>'
+            'style="width:100%;box-sizing:border-box;font-size:1.1em;padding:0.3em"/></p>'
             '<p id="keys" class="keyrow"></p>'
             '<p><a href="fulltext.xhtml">Full-Text Search →</a></p>'
             '<ul id="results"></ul></div>'
@@ -1231,8 +1245,18 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     # volume links target CHUNK anchors, so its Volumes branch comes after the
     # front-matter branches instead of first.
     index_li = '<li><a href="index.xhtml">A–Z Index</a></li>'
-    vols_branch = (f"<li><span>Volumes</span><ol>{vol_lis}</ol></li>" if not one_volume
-                   else index_li if with_search else "")
+    vols_branch = f"<li><span>Volumes</span><ol>{vol_lis}</ol></li>" if not one_volume else ""
+    if one_volume:
+        # Every page of the articles and the index is named here, because a reader
+        # that searches the book (Thorium) heads its results from the contents, and
+        # shows a file name for a page they leave out.  The index comes last, so
+        # that a search meets the text before the lists of names.
+        def _page_li(fname, label):
+            return f'<li><a href="{fname}">{_html.escape(label)}</a></li>'
+        articles = "".join(_page_li(chunk_name(ci), chunk_title(ci)) for ci in sorted(chunk_titles))
+        letters = "".join(_page_li(f, index_titles[f]) for _l, f in letter_files)
+        vols_branch = f"<li><span>Articles</span><ol>{articles}</ol></li>"
+        index_li = f'<li><a href="index.xhtml">A–Z Index</a><ol>{letters}</ol></li>'
     topics_branch = (f'<li><a href="topics.xhtml">Topics</a><ol>{topics_nav}</ol></li>'
                      if topic_files else "")
     # ONE "Search" group (user's TOC spec): Title · Full-Text.  A–Z stays
@@ -1242,7 +1266,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
                      '<li><a href="fulltext.xhtml">Full-Text</a></li>'
                      '</ol></li>'
                      if with_search else
-                     index_li)
+                     "" if one_volume else index_li)
     contrib_branch = ""
     if contrib_files:
         def _cg_label(a, b):
@@ -1267,7 +1291,9 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         + "</ol></li>") if fm_pages else ""
     # TOC order (user's spec): Introduction group · Search group · Volumes ·
     # Topics · Contributors · Reader's Guide.
-    if nav_articles:
+    if one_volume:
+        nav_top = fm_branch + search_branch + topics_branch + vols_branch + index_li + contrib_branch + guide_branch
+    elif nav_articles:
         nav_top = fm_branch + search_branch + topics_branch + vols_branch + contrib_branch + guide_branch
     else:
         nav_top = fm_branch + search_branch + vols_branch + topics_branch + contrib_branch + guide_branch
@@ -1380,10 +1406,8 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         if pack.text_of(resolved) != pack.text_of(raw):
             raise GateFailure(f"{cname}: resolution changed chunk text")
         has_svg = "<svg" in resolved
-        ct = chunk_titles.get(ci, ["", ""])
-        ctitle = ct[0] if ct[0] == ct[1] else f"{ct[0]} – {ct[1]}"
         open(os.path.join(oebps, cname), "w", encoding="utf-8").write(
-            xhtml_doc(ctitle or cname[:-6], resolved))
+            xhtml_doc(chunk_title(ci), resolved))
         props = ' properties="svg"' if has_svg else ""
         manifest.append(f'<item id="id-{cname[:-6]}" href="{cname}" '
                         f'media-type="application/xhtml+xml"{props}/>')
@@ -1410,7 +1434,12 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     fm_items = [(f"fm-{i}", fname, "") for i, (fname, _t, _b) in enumerate(fm_pages)]
     guide_items = [(f"gd-{i}", fname, "")
                    for i, (fname, _t, _b, _p) in enumerate(guide_pages)]
-    if nav_articles:
+    if one_volume:
+        for grp in (fm_items, search_items, topic_items):
+            _mspine(spine_front, grp)
+        for grp in (index_items, contrib_items, guide_items):
+            _mspine(spine_back, grp)
+    elif nav_articles:
         for grp in (fm_items, search_items, index_items, topic_items):
             _mspine(spine_front, grp)
         for grp in (browse_items, contrib_items, guide_items):
@@ -1447,6 +1476,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         '  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n'
         f'    <dc:identifier id="pub-id">{ident}</dc:identifier>\n'
         f'    <dc:title>{_html.escape(title)}</dc:title>\n'
+        + (f'    <dc:creator>{_html.escape(author)}</dc:creator>\n' if (author := current_corpus().author) else '') +
         '    <dc:language>en</dc:language>\n'
         f'    <dc:source>{_html.escape(brand("source_url"))}</dc:source>\n'
         # RELATION, not identifier.  Zenodo's deposit is the TEI edition ALONE

@@ -321,6 +321,7 @@ class Corpus:
     #: The work's own subtitle and years, and how many of its volumes hold
     #: articles (EB1911: 28; its 29th is the index) — the EPUB title page.
     subtitle: str | None = None
+    author: str | None = None           # "Charles Anthon" — the EPUB's; None = the work of many
     years: str | None = None
     article_volumes: int | None = None
     #: The site (`wikikit.site`): the names its pages wear, and the folder of

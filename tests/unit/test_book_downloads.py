@@ -62,3 +62,12 @@ def test_a_gap_inside_a_signature():
     from wikikit.site.prose import render
     assert render("::New York ::April 16.", lambda n, p: None).html \
         == "<p>&emsp;&emsp;&emsp;&emsp;New York&emsp;April 16.</p>"
+
+
+def test_list_items_are_parted_for_a_readers_own_search():
+    # Thorium searches a page's raw text: PINDARPLATOPLUTARCH, before this
+    import re
+    from wikikit.epub.build import xhtml_doc
+    page = xhtml_doc("Greek", "<h1>Greek</h1><ul><li><a>PINDAR</a></li><li><a>PLATO</a></li></ul><p>a <i>b</i>c</p>")
+    text = re.sub(r"<[^>]+>", "", page.split("<body>")[1])
+    assert text.split() == ["Greek", "PINDAR", "PLATO", "a", "bc"]
