@@ -87,6 +87,11 @@ def test_every_field_is_read_by_something():
     #   title_qualifier  transform_articles.walk_article — what tells namesakes apart
     #   cited_names, article_parts  elements._book_refs — the book's own
     #               references, and the numbered parts they point to
+    #   transcription_notice  render.article, export.tei — the line under a heading
+    #   transcriber  export.tei, export.download — the TEI edition's credit
+    #   topics      export.download, mdx.build — the classified index
+    #   dataset_name  export.download — the dataset's manifest
+    #   search_example  epub.build — the full-text search box
     #   cite_index, companions  link_resolver.LinkResolver — what they mean; pairs
     #   article_end, addresses_by_place  super_detect.detect_boundaries — an
     #               article short of the next's start; an address without its title
@@ -112,7 +117,8 @@ def test_every_field_is_read_by_something():
     #               of the engine's site pages
     #   site_dir    site.build — the book's own pages, served beside them
     assert fields == {"title_end", "title_qualifier", "article_end", "addresses_by_place",
-                      "cited_names", "cite_index", "article_parts", "companions",
+                      "cited_names", "cite_index", "article_parts", "companions", "transcription_notice",
+                      "transcriber", "topics", "dataset_name", "search_example",
                       "work_name", "edition_label", "monogram", "search_key", "search_index",
                       "analytics_code", "volume_scans_url", "contributor_example",
                       "site_dir", "text_face", "page_scan", "page_scan_url", "page_layout", "page_sections", "scan_constructs",

@@ -18,7 +18,7 @@ order, "|"-separated, parallel to the space-separated sorted term string.
 import re
 
 from wikikit.markers import collapse_links, strip_marker_tokens
-from wikikit.util.strings import fold_accents
+from wikikit.util.strings import fold_accents, spell_ligatures
 
 DF_CAP_FRACTION = 0.27      # a term in >27% of docs is dropped (unsearchable noise;
                             # at full scale ≈ the measured 10k-doc knee)
@@ -27,7 +27,7 @@ _TOK_RE = re.compile(r"[a-z0-9]+")
 
 
 def fold(s):
-    return fold_accents(s.lower())
+    return fold_accents(spell_ligatures(s.lower()))
 
 
 def tokens(body):
@@ -118,7 +118,7 @@ function ftsDecode(term){
  FTS_CACHE[term]=ids;
  return ids;
 }
-function ftsFold(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");}
+function ftsFold(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/æ/g,"ae").replace(/œ/g,"oe");}
 function ftsQuery(q){
  ftsInit();
  var toks=ftsFold(q).split(/[^a-z0-9]+/).filter(Boolean);

@@ -605,7 +605,7 @@ def _source_quality(session, article: Article) -> dict:
     }
 
 
-from wikikit.util.strings import section_slug as _section_slug
+from wikikit.util.strings import fold_accents, section_slug as _section_slug, spell_ligatures
 
 
 # Deterministic collision-suffix registry.  A section slug can collide within a (vol, page):
@@ -664,6 +664,17 @@ def article_sort_key(article) -> tuple:
     separates same-titled same-page homonyms the way their URLs do."""
     return (article.volume, article.page_start, article.page_end or 0,
             article.title or "", _section_slug_for(article))
+
+
+def book_order(record, stem: str) -> tuple:
+    """`article_sort_key` for an exported record: the order a book of the
+    articles is read in.  A book whose printed page numbers are text ("89*",
+    "1032") is ordered by its scan pages.  Æ sorts as its two letters."""
+    first, last = record.get("page_start") or 0, record.get("page_end") or 0
+    if isinstance(first, str):
+        first, last = record["ws_page_start"], record["ws_page_end"]
+    title = record.get("title") or ""
+    return record["volume"], first, last, fold_accents(spell_ligatures(title)), title, stem
 
 
 def register_stable_id_dedup(articles) -> int:

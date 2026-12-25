@@ -58,7 +58,8 @@ MATH_PNG_SRC = os.path.join(ROOT, current_corpus().derived("math_png"))
 # (the user's missing-topics/search report; the missing-glyph report earlier).
 # Byte-reproducibility of the container yields to revision identity.
 import datetime as _dt
-from wikikit.util.strings import fold_accents
+from wikikit.util.strings import fold_accents, spell_ligatures
+from wikikit.export.article_json import book_order
 _MODIFIED = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 _MATH_SRC_RE = re.compile(r'src="math/([0-9a-f]+\.png)"')
 _MEDIA = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
@@ -71,7 +72,39 @@ _MEDIA = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
 GREEK_FACE = tuple(os.path.join(os.path.dirname(os.path.dirname(__file__)), "site", "pages",
                                 f"gfs-didot-{style}.woff2")
                    for style in ("regular", "italic", "bold", "bold-italic"))
+FONT_URL_RE = re.compile(r'url\("([^"]+)"\)')
 FONT_FACE_RE = re.compile(r"@font-face\s*\{[^}]*\}\s*")
+
+
+_ENGINE_FACE = '"Greek Didot", Georgia'     # `Corpus.text_face`'s default, epub.css's
+
+
+def text_fonts() -> tuple[str, ...]:
+    """The font files the stylesheet names: the book's own face's, where its
+    site has one (`face.css` in its site folder), else the engine's Greek face."""
+    css = _book_face_css()
+    return GREEK_FACE if css is None else tuple(
+        os.path.join(ROOT, current_corpus().site_dir, f) for f in FONT_URL_RE.findall(css))
+
+
+def _book_face_css():
+    """The book's @font-face rules, or None when it sets its text in the
+    engine's.  `size-adjust` fits the face to the SITE's pages and is left out."""
+    book = current_corpus()
+    if book.text_face == _ENGINE_FACE:
+        return None
+    path = os.path.join(ROOT, book.site_dir, "face.css")
+    rules = FONT_FACE_RE.findall(open(path, encoding="utf-8").read())
+    return "".join(re.sub(r"\s*(?:size-adjust|font-display):[^;]*;", "", r).strip() + "\n" for r in rules)
+
+
+def base_css() -> str:
+    """epub.css, in the book's own text face."""
+    css = open(os.path.join(os.path.dirname(__file__), "epub.css"), encoding="utf-8").read()
+    face = _book_face_css()
+    if face is None:
+        return css
+    return face + FONT_FACE_RE.sub("", css).replace(_ENGINE_FACE, current_corpus().text_face)
 
 
 def _media_type(name):
@@ -96,12 +129,12 @@ def epub_css(target="epub"):
     rasterizer dies on bare mirrored text (E00192 → the whole book "Not Supported");
     the letterforms render unmirrored there — ET cannot draw them any other way.
     Kindle carries no Greek face either: its pipeline is closed, and is left as it was."""
-    base = open(os.path.join(os.path.dirname(__file__), "epub.css"), encoding="utf-8").read()
+    base = base_css()
     if target == "kindle":
         base = base.replace(".mirror-h { display: inline-block; transform: scaleX(-1); }",
                             ".mirror-h { display: inline-block; }")
         assert "transform" not in base, "kindle css must carry no transforms"
-        base = FONT_FACE_RE.sub("", base).replace('"Greek Didot", ', "")
+        base = re.sub(r'font-family: "[^"]+", Georgia', "font-family: Georgia", FONT_FACE_RE.sub("", base))
     return base + ("\n/* math */\n"
                    "svg.math-display, img.math-display { display:block; margin:1.1em auto;"
                    " max-width:100%; height:auto; }\n"
@@ -472,7 +505,7 @@ def _title_text(title):
 
 
 def _letter_of(title):
-    t = _title_text(title)
+    t = spell_ligatures(_title_text(title))
     for ch in unicodedata.normalize("NFKD", t):
         if ch.isascii() and ch.isalpha():
             return ch.upper()
@@ -537,10 +570,8 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
 
     # Spine order = reading order: volume, page range, title, stem (the stable-id's own
     # slug separates same-page homonyms) — the same content-derived total order the
-    # export uses (article_sort_key), dict-shaped.
-    spine_stems = sorted(stems, key=lambda s: (
-        meta[s]["volume"], meta[s]["page_start"], meta[s]["page_end"],
-        meta[s]["title"], s))
+    # export uses.
+    spine_stems = sorted(stems, key=lambda s: book_order(meta[s], s))
 
     # ── topics precompute: page names + per-article memberships.  The site's
     # "In: Category › Sub" line is a client-side viewer overlay; the BOOK bakes
@@ -727,7 +758,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         # The index sorts ALPHABETICALLY, not by spine position — print quirks (plates
         # bound at volume ends, out-of-sequence articles, Ö collation) put e.g.
         # FRANCE, PLATE III after FYZABAD in reading order.
-        return fold_accents(_title_text(t)).upper()
+        return fold_accents(spell_ligatures(_title_text(t))).upper()
 
     for letter in sorted(by_letter):
         stems_l = sorted(by_letter[letter],
@@ -778,7 +809,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     search_script = (
         "\n//<![CDATA[\n"
         f"var DATA={data_js};\n"
-        'function fold(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"");}\n'
+        'function fold(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/æ/g,"ae").replace(/œ/g,"oe");}\n'
         "var F=DATA.map(function(r){return fold(r[0]);});\n"
         "var W=F.map(function(t){return t.split(/[\\s,.'\\u2019()\\-]+/).filter(Boolean);});\n"
         # Single-token queries keep the site's exact tiers; multi-token queries go
@@ -972,7 +1003,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
             '<div id="box" style="display:none">'
             '<p>Every article containing <i>all</i> of the words you type '
             '(word order and phrases are not considered).</p>'
-            '<p><input type="text" id="q" placeholder="e.g. waterloo cavalry" '
+            '<p><input type="text" id="q" placeholder="e.g. ' + _html.escape(current_corpus().need("search_example")) + '" '
             'style="width:80%;font-size:1.1em;padding:0.3em"/> '
             '<a href="#" id="go" class="key key-ctl">Search</a></p>'
             '<p id="keys" class="keyrow"></p>'
@@ -1172,8 +1203,10 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
             return f"{anchor_map[a]}#{a}"
         return f"volume-{v:02d}.xhtml"
 
+    # A book of one volume has no volumes to list: its A–Z index is its contents.
+    one_volume = current_corpus().article_volumes == 1
     vol_lis_parts = []
-    for v in sorted(first_chunk_of_vol):
+    for v in sorted(first_chunk_of_vol) if not one_volume else ():
         range_lis = "".join(
             _range_li(v, i // INDEX_PAGE_SIZE + 1, vol_stems[v][i:i + INDEX_PAGE_SIZE])
             for i in range(0, len(vol_stems[v]), INDEX_PAGE_SIZE))
@@ -1197,7 +1230,9 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     # Branch order follows spine order (NAV-011 monotone): the fullnav variant's
     # volume links target CHUNK anchors, so its Volumes branch comes after the
     # front-matter branches instead of first.
-    vols_branch = f"<li><span>Volumes</span><ol>{vol_lis}</ol></li>"
+    index_li = '<li><a href="index.xhtml">A–Z Index</a></li>'
+    vols_branch = (f"<li><span>Volumes</span><ol>{vol_lis}</ol></li>" if not one_volume
+                   else index_li if with_search else "")
     topics_branch = (f'<li><a href="topics.xhtml">Topics</a><ol>{topics_nav}</ol></li>'
                      if topic_files else "")
     # ONE "Search" group (user's TOC spec): Title · Full-Text.  A–Z stays
@@ -1207,7 +1242,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
                      '<li><a href="fulltext.xhtml">Full-Text</a></li>'
                      '</ol></li>'
                      if with_search else
-                     '<li><a href="index.xhtml">A–Z Index</a></li>')
+                     index_li)
     contrib_branch = ""
     if contrib_files:
         def _cg_label(a, b):
@@ -1263,8 +1298,11 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     # inside the engine's sentences.
     book = current_corpus()
     site, host = brand("site"), brand("site").split("://", 1)[-1]
-    years, of_n = book.need("years"), book.need("article_volumes")
-    if len(vols_present) == 1:
+    years, of_n = _html.escape(book.need("years")), book.need("article_volumes")
+    closing = f'<p><a href="{site}">{host}</a></p>'
+    if of_n == 1:
+        count_line = f"{n_arts:,} articles · {years}"
+    elif len(vols_present) == 1:
         # Single-volume book = the sampler form: honest count line + the
         # try-before-you-buy pointer, traveling inside every copy.
         count_line = f"{n_arts:,} articles · Volume {vols_present[0]} of {of_n} ({years})"
@@ -1273,7 +1311,6 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
                    f'<a href="{site}/download.html">{host}</a>.</p>')
     else:
         count_line = f"{n_arts:,} articles · {of_n} volumes ({years})"
-        closing = f'<p><a href="{site}">{host}</a></p>'
     open(os.path.join(oebps, "titlepage.xhtml"), "w", encoding="utf-8").write(xhtml_doc(
         title,
         f'<div class="titlepage"><h1>{_html.escape(title)}</h1>'
@@ -1287,7 +1324,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
 
     open(os.path.join(oebps, "style.css"), "w", encoding="utf-8").write(epub_css(target))
     if target != "kindle":
-        for font in GREEK_FACE:
+        for font in text_fonts():
             shutil.copyfile(font, os.path.join(oebps, os.path.basename(font)))
 
     # Cover: the site mark's language at 1600×2560; cover-image manifest property
@@ -1400,7 +1437,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
                         'media-type="application/javascript"/>')
     manifest.append('<item id="css" href="style.css" media-type="text/css"/>')
     if target != "kindle":
-        for n, font in enumerate(GREEK_FACE):
+        for n, font in enumerate(text_fonts()):
             manifest.append(f'<item id="font-greek-{n}" href="{os.path.basename(font)}" '
                             'media-type="font/woff2"/>')
 
@@ -1420,7 +1457,8 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         # turns every existing library copy into a different book.
         # The CONCEPT DOI, matching `tei.EDITION_DOI`: it follows the newest deposit,
         # so a book pressed today still points somewhere true after 2026.2.
-        f'    <dc:relation>https://doi.org/{brand("concept_doi")}</dc:relation>\n'
+        + (f'    <dc:relation>https://doi.org/{current_corpus().concept_doi}</dc:relation>\n'
+           if current_corpus().concept_doi else "") +
         f'    <meta property="dcterms:modified">{_MODIFIED}</meta>\n'
         + ('    <meta name="cover" content="cover-image"/>\n' if target == "kindle" else "")
         + '  </metadata>\n'

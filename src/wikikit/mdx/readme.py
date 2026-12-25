@@ -18,7 +18,7 @@ def phrases() -> dict[str, str]:
 
 
 def edition_readme(sample=False, native_search=False, *, article_count):
-    from wikikit.corpora import brand
+    from wikikit.corpora import brand, current_corpus
     from wikikit.mdx.build import dictionary_basename, help_word as _help_word
     p = phrases()
     label = 'sample' if sample else 'complete edition'
@@ -44,14 +44,17 @@ def edition_readme(sample=False, native_search=False, *, article_count):
                  f'Try {p["sample_try"]}. Links outside the sample are explicitly marked online. '
                  'Remove the sample from your reader when installing the complete edition.\n\n')
     else:
-        text += (f'Includes all {article_count:,} nonempty article and plate records, '
+        records = 'nonempty article and plate records' if current_corpus().is_plate else 'articles'
+        text += (f'Includes all {article_count:,} {records}, '
                  f'{p["edition_contents"]}.\n\n')
     text += (f'Accent-free spellings are indexed directly, so {p["accent_example"]} with no '
              'setting changed; GoldenDict-ng’s Ignore diacritics option additionally folds '
              'accents in what you type. '
              'Full-text search is available after initial indexing (Ctrl+Shift+F). '
              'Search presentation and ordering depend on the reader. ')
-    if not native_search:
+    if not native_search and "headwords" in p:       # the book's own account of its spellings
+        text += p["headwords"] + ' '
+    elif not native_search:
         text += ('Almost every article has a single headword. A few carry one extra spelling '
                  'deliberately — an accent-free form, or a name order the book does not print, '
                  f'such as {p["name_order_example"]} — so that typing it in full still finds '

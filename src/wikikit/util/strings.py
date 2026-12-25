@@ -34,6 +34,14 @@ def content_digest(text: str, n: int | None = 16) -> str:
     return h if n is None else h[:n]
 
 
+def spell_ligatures(s: str) -> str:
+    """Æ and Œ as the two letters a reader types and an index files under:
+    `Ægyptus` -> `AEgyptus` (NFKD leaves them whole, so `fold_accents` does)."""
+    for ligature, letters in (("Æ", "AE"), ("æ", "ae"), ("Œ", "OE"), ("œ", "oe")):
+        s = s.replace(ligature, letters)
+    return s
+
+
 def fold_accents(s: str) -> str:
     """Drop diacritics: `Zürich` → `Zurich`, `Léon` → `Leon`.
 

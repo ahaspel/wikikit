@@ -26,7 +26,7 @@ from pathlib import Path
 
 from wikikit.corpora import brand, current_corpus
 from wikikit.export.markdown import body_to_markdown
-from wikikit.markers import IMG_PARTS_RE
+from wikikit.markers import IMG_PARTS_RE, markers_to_text
 from wikikit.export.article_json import stable_id_from_filename
 from wikikit.export.corpus import NON_ARTICLE
 
@@ -35,7 +35,9 @@ from wikikit.export.corpus import NON_ARTICLE
 # dataset — pointed at a host that did not resolve.  `www` now exists and 301s
 # here, which repairs copies ALREADY downloaded; this line stops new ones
 # carrying the non-canonical form.
-_ASSETS = Path(__file__).parent / "download_assets"   # README / LICENSE / schema
+#: The bundle's own texts, each the BOOK's: its name there -> its data file.
+_TEXTS = {"README.md": "templates/dataset_card.md", "LICENSE": "templates/license.txt",
+          "schema.json": "templates/dataset_schema.json"}
 
 
 def _archive_name(part: str) -> str:
@@ -50,6 +52,11 @@ def _sha256(path: Path) -> str:
         for chunk in iter(lambda: f.read(1 << 20), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def _cited_as(surface: str) -> str:
+    """A link's printed words: "«LN[cite]:Helena|Helena«/LN»" -> "Helena"."""
+    return " ".join(markers_to_text(surface).split())
 
 
 def _topic_index(classified_toc: dict) -> tuple[list[dict], dict[str, list[str]]]:
@@ -110,10 +117,17 @@ def build_download(articles_dir: str | None = None,
     out = Path(out_dir or current_corpus().derived("download"))
     out.mkdir(parents=True, exist_ok=True)
 
-    toc = json.loads(Path(classified_toc or current_corpus().derived("classified_toc.json")).read_text(encoding="utf-8"))
-    topic_nodes, reverse = _topic_index(toc)
-    (out / "topics.json").write_text(
-        json.dumps(topic_nodes, ensure_ascii=False, indent=1), encoding="utf-8")
+    # A book without a classified index has no topics, one without bylines no
+    # authorship graph: neither the file nor the records' field.
+    book = current_corpus()
+    topic_nodes, reverse = [], {}
+    if book.topics:
+        toc = json.loads(Path(classified_toc or book.derived("classified_toc.json")).read_text(encoding="utf-8"))
+        topic_nodes, reverse = _topic_index(toc)
+        (out / "topics.json").write_text(
+            json.dumps(topic_nodes, ensure_ascii=False, indent=1), encoding="utf-8")
+    absent = {k for k, has in (("categories", book.topics),
+                               ("contributors", book.bind_contributors)) if not has}
 
     roster: dict[str, dict] = {}          # initials → {name, credentials, bio, articles}
     n_arts = n_edges = 0
@@ -144,7 +158,9 @@ def build_download(articles_dir: str | None = None,
                 if x.get("status") != "resolved" or not x.get("target_filename"):
                     continue
                 to = stable_id_from_filename(x["target_filename"])
-                disp = (x.get("normalized_target") or "").title()
+                # A reference in the book's own form (`cited_names`) reads as printed.
+                disp = (_cited_as(x["surface_text"]) if x.get("xref_type") == "cite"
+                        else (x.get("normalized_target") or "").title())
                 xrefs.append({"to": to, "display": disp})
                 ef.write(json.dumps({"from": aid, "to": to, "display": disp},
                                     ensure_ascii=False) + "\n")
@@ -170,15 +186,17 @@ def build_download(articles_dir: str | None = None,
                 "xrefs": xrefs,
                 "markdown": body_to_markdown(body),
             }
-            af.write(json.dumps(record, ensure_ascii=False) + "\n")
+            af.write(json.dumps({k: v for k, v in record.items() if k not in absent},
+                                ensure_ascii=False) + "\n")
             n_arts += 1
             if limit and n_arts >= limit:
                 break
 
     contributors = sorted(roster.values(),
                           key=lambda r: (r["name"] or r["initials"] or ""))
-    (out / "contributors.json").write_text(
-        json.dumps(contributors, ensure_ascii=False, indent=1), encoding="utf-8")
+    if "contributors" not in absent:
+        (out / "contributors.json").write_text(
+            json.dumps(contributors, ensure_ascii=False, indent=1), encoding="utf-8")
 
     # Validate: every articles.jsonl line must parse and the count must match —
     # catches truncation / encoding corruption before the bundle ships.
@@ -196,21 +214,22 @@ def build_download(articles_dir: str | None = None,
     # carries the build date: the {{GENERATED}} placeholder is filled with the
     # same instant the manifest records.
     generated = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    for name in ("README.md", "LICENSE", "schema.json"):
-        shutil.copyfile(_ASSETS / name, out / name)
+    for name, source in _TEXTS.items():
+        shutil.copyfile(book.data(source), out / name)
     readme = out / "README.md"
     readme.write_text(
         readme.read_text(encoding="utf-8").replace(
-            "{{GENERATED}}", generated[:10]),
+            "{{GENERATED}}", generated[:10]).replace("{{ARTICLES}}", f"{n_arts:,}"),
         encoding="utf-8")
     manifest = {
-        "name": "encyclopaedia-britannica-11th-edition",
+        "name": brand("dataset_name"),
         "version": version,
         "generated": generated,
         "license": "CC-BY-SA-4.0",
         "source": brand("site"),
         "counts": {"articles": n_arts, "xref_edges": n_edges,
-                   "topic_nodes": len(topic_nodes), "contributors": len(contributors)},
+                   **({} if "categories" in absent else {"topic_nodes": len(topic_nodes)}),
+                   **({} if "contributors" in absent else {"contributors": len(contributors)})},
         "files": [{"name": fp.name, "bytes": fp.stat().st_size, "sha256": _sha256(fp)}
                   for fp in sorted(out.glob("*")) if fp.name != "manifest.json"],
     }
@@ -304,7 +323,7 @@ def build_tei_bundle(articles_dir: str | None = None,
     phase 7.7) and it validates every article against the TEI Consortium's own
     schema.  Writing files is not the place to re-answer that question.
     """
-    from wikikit.export.tei import article_to_tei
+    from wikikit.export.tei import article_to_tei, doi_idno, transcriber_credit
 
     src = Path(articles_dir or current_corpus().derived("articles"))
     out = Path(out_dir or current_corpus().derived())
@@ -342,17 +361,15 @@ def build_tei_bundle(articles_dir: str | None = None,
         "<teiHeader><fileDesc>\n"
         f"<titleStmt><title>{current_corpus().title} — "
         "a TEI-P5 edition</title>\n"
-        '<respStmt xml:id="wikisource"><resp>transcription</resp>'
-        "<orgName>the contributors to Wikisource</orgName></respStmt></titleStmt>\n"
+        f"{transcriber_credit()}</titleStmt>\n"
         f"<publicationStmt><publisher>{brand("site").split('://', 1)[-1]}</publisher>\n"
         '<availability status="free"><licence '
-        'target="https://creativecommons.org/licenses/by-sa/4.0/"/></availability>\n'
+        'target="https://creativecommons.org/licenses/by-sa/4.0/"/></availability>'
         # The catalogue has a better claim to the citation than any single
         # article: it is the document that stands for the whole edition.  The
         # CONCEPT DOI, as in the members — it follows the newest deposit rather
         # than freezing on the release current when the file was written.
-        f'<idno type="DOI">{brand("concept_doi")}</idno>\n'
-        f"<date>{generated}</date></publicationStmt>\n"
+        f"{doi_idno()}\n<date>{generated}</date></publicationStmt>\n"
         + current_corpus().template("templates/tei_corpus_source.xml") + "\n"
         "</fileDesc></teiHeader>\n"
         f"{includes}\n"
@@ -370,7 +387,8 @@ def build_tei_bundle(articles_dir: str | None = None,
     (tei_dir / "README.md").write_text(
         # The BOOK's prose; the engine supplies the numbers and names.
         current_corpus().template("templates/tei_readme.md", article_count=f"{n:,}",
-                                  site=brand("site"), slug=brand("slug"), concept_doi=brand("concept_doi")),
+                                  site=brand("site"), slug=brand("slug"),
+                                  concept_doi=current_corpus().concept_doi or ""),
         encoding="utf-8")
 
     # The ODD ships WITH the edition: it documents which part of TEI this uses,

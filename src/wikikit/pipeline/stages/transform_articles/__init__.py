@@ -166,8 +166,9 @@ def walk_article(session, article) -> str:
     # The article's own jumps to a numbered paragraph, an equation number or a
     # run-in subhead: an anchor where the jump points, when no heading answers.
     walked = stamp_jump_anchors(walked)
-    # The book's own references, and the numbered parts they point to.
-    walked = stamp_cited_names(stamp_article_parts(walked))
+    # The book's own references, and the numbered parts they point to: the
+    # references first, which read the numbers as printed, with no anchor in them.
+    walked = stamp_article_parts(stamp_cited_names(walked))
     m = _TITLE_NODE_RE.search(walked)
     if not m:
         return walked

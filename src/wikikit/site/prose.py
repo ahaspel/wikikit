@@ -7,7 +7,7 @@ Britannica's introduction is written in:
     [words](address)        a link anywhere else
     *italic*
     ---The plates.---       a heading in the margin, listed at the top of the page
-    :New York               a line set in, `::` twice as far
+    :New York ::April 16    a line set in, `::` twice as far; `::` inside it, a gap
     # ...                   a line for the writer, not shown
 """
 from __future__ import annotations
@@ -74,7 +74,7 @@ def render(text: str, article: Callable[[str, str], tuple[str, str] | None],
         t = re.sub(r"\{\{([^}]+)\}\}", named, t)
         t = html.escape(_CAPS.sub(caps, t), quote=False)
         t = re.sub(r"\*([^*]+)\*", r"<em>\1</em>", t)
-        t = "<br>".join(re.sub(r"^:+", lambda m: "&emsp;" * 2 * len(m[0]), l) for l in t.split("\n")) \
+        t = "<br>".join(re.sub(r"^:+", lambda m: "&emsp;" * 2 * len(m[0]), re.sub(r"(?<=\S)\s*::\s*", "&emsp;", l)) for l in t.split("\n")) \
             if re.search(r"^:", t, re.M) else " ".join(l.strip() for l in t.split("\n"))
         while "\x02" in t:
             t = re.sub(r"\x02(\d+)\x02", lambda m: held[int(m[1])], t)

@@ -643,7 +643,7 @@ def render_article(article, *, target="site", epub_bundled=None):
             "pages with unproofread transcriptions.\n"
             "                 </div>\n"
             "               </div>")
-    elif sq.get("transcribed_pages"):
+    elif sq.get("transcribed_pages") and current_corpus().transcription_notice:
         # the book's own transcription, complete: no warning, a quiet word of
         # what it is (user, 2026-10-07)
         source_notice = (

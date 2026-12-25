@@ -63,6 +63,9 @@ KNOWN_DATA = frozenset({
     "templates/tei_readme.md",   # $article_count $site $slug $concept_doi
     "templates/tei_source.xml",  # $volume $pages — the printed book, per article
     "templates/tei_corpus_source.xml",  # (none) — the printed book, for the catalogue
+    "templates/dataset_card.md",      # the dataset's README; {{GENERATED}} {{ARTICLES}}, for its text is braces
+    "templates/dataset_schema.json",  # one record of articles.jsonl (none)
+    "templates/license.txt",          # the terms shipped with the dataset and the dictionary (none)
     "epub_cover.jpg",            # the EPUB's cover: a finished image, used as-is
     "templates/mdx_description.html",         # the reader's Dictionary info:
     "templates/mdx_description_sample.html",  #   $articles $contributors $illustrations $headwords $site
@@ -83,6 +86,20 @@ def _check_known(name: str) -> None:
     if name not in KNOWN_DATA:
         raise KeyError(f"{name!r} is not a book data file the engine knows "
                        f"(known: {', '.join(sorted(KNOWN_DATA))})")
+
+
+@dataclass(frozen=True)
+class Transcriber:
+    """Who transcribed the book, as its TEI edition credits them: ``id`` is the
+    credit's xml:id, ``account`` a sentence that may name ``{host}``."""
+    id: str
+    name: str
+    account: str
+
+
+WIKISOURCE = Transcriber(
+    "wikisource", "the contributors to Wikisource",
+    "Transcribed by the contributors to Wikisource; encoded from that transcription by {host}.")
 
 
 @dataclass(frozen=True)
@@ -164,6 +181,15 @@ class Corpus:
     #: (words, filename)} — a line under the heading, "words" linked to the
     #: other (Anthon's Supplement goes on with the dictionary's articles).
     companions: Callable[[list], dict] | None = None
+    #: Does an article transcribed from its scan say so under its heading, and
+    #: that no one has yet proofread it?  A book that is all one transcription
+    #: says it once, in its introduction.
+    transcription_notice: bool = True
+    #: Who transcribed it (the TEI edition's credit).
+    transcriber: Transcriber = WIKISOURCE
+    #: The book prints a classified index of its articles, which the build turns
+    #: into ``classified_toc.json``: the downloads' topics.  False = no topics.
+    topics: bool = False
     #: PLATES — the inserts hook, a classifier and its producer.  ``is_plate``
     #: reads one raw leaf and says whether it is a plate insert (a page that
     #: stands apart from the running text as its own article); ``plate_title``
@@ -278,7 +304,9 @@ class Corpus:
     source_url: str | None = None   # the work's Wikisource page — EPUB dc:source
     search_name: str | None = None  # "Britannica title search" — the reader's
                                     # label for the enhanced edition's title search
-    concept_doi: str | None = None  # the edition's Zenodo CONCEPT DOI — TEI, EPUB
+    concept_doi: str | None = None  # the edition's Zenodo CONCEPT DOI — TEI, EPUB; None = not deposited
+    dataset_name: str | None = None  # "encyclopaedia-britannica-11th-edition" — the dataset's manifest
+    search_example: str | None = None  # "waterloo cavalry" — the EPUB's full-text search box
     #: Single-volume builds the cover image is right for.  EB1911's cover is a
     #: photograph of VOLUME I's title page, so it serves the complete edition
     #: and the vol-1 sampler, and would mislabel any other volume's book.

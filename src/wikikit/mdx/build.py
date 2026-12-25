@@ -28,7 +28,7 @@ import zipfile
 
 from wikikit.corpora import book_root, brand, current_corpus
 from wikikit.epub import math_assets
-from wikikit.epub.build import GREEK_FACE, FONT_FACE_RE
+from wikikit.epub.build import base_css, text_fonts, FONT_FACE_RE, FONT_URL_RE
 from wikikit.epub.images import diet_image
 from wikikit.export.corpus import load_corpus
 from wikikit.export.article_json import stable_id_from_filename
@@ -42,7 +42,6 @@ from wikikit.xrefs.normalizer import normalize_xref_target
 from wikikit.provenance import digest
 
 ROOT = book_root()          # the BOOK's repository — its data, outputs, site pages
-_PKG = Path(__file__).resolve().parents[1]   # the ENGINE package — its own assets
 # The dictionary's internal key prefix is the BOOK's (`key_prefix`); this name
 # is the dictionary modules' handle on it, not a second owner.
 
@@ -165,7 +164,7 @@ class Inventory(HTMLParser):
 
 
 def stylesheet() -> str:
-    css = (_PKG / "epub" / "epub.css").read_text(encoding="utf-8")
+    css = base_css()
     css = re.sub(r"/\*.*?\*/", "", css, flags=re.S)
     # The Greek face's @font-face rules pass unscoped (a face is used only where
     # a scoped rule names it, so it cannot leak), each naming only a font the
@@ -174,7 +173,7 @@ def stylesheet() -> str:
     css = FONT_FACE_RE.sub("", css)
     packed = set(font_resources())
     for face in faces:
-        named = set(re.findall(r'url\("([^"]+)"\)', face))
+        named = set(FONT_URL_RE.findall(face))
         if not named or not named <= packed:
             raise ValueError(f"@font-face names a font the .mdd does not carry: {face}")
     if "@" in css or "url(" in css:
@@ -202,13 +201,19 @@ def stylesheet() -> str:
 
 
 def font_resources() -> dict[str, bytes]:
-    """The Greek face's fonts, named as epub.css's @font-face rules name them,
-    for the .mdd beside britannica.css."""
-    return {Path(p).name: Path(p).read_bytes() for p in GREEK_FACE}
+    """The text face's fonts, named as the stylesheet's @font-face rules name
+    them, for the .mdd beside it."""
+    return {Path(p).name: Path(p).read_bytes() for p in text_fonts()}
+
+
+def css_name() -> str:
+    """The stylesheet in the .mdd, by the book's slug: some readers unpack every
+    dictionary's resources into one folder, where two books' would collide."""
+    return brand("slug") + ".css"
 
 
 def wrap(body: str) -> str:
-    return ('<link rel="stylesheet" href="britannica.css"><div class="'
+    return (f'<link rel="stylesheet" href="{css_name()}"><div class="'
             + brand("slug") + '">' + body + "</div>")
 
 
@@ -332,7 +337,8 @@ def add_headwords(entries, articles, aliases):
 # The image a plate shows, which is the only thing that tells two plates of one
 # article apart: they share their article's title and carry no words at all.
 _PLATE_ALT_RE = re.compile(r'<img\b[^>]*\balt="([^"]*)"', re.I)
-_BODY_TEXT_RE = re.compile(r'<div\b[^>]*\bclass="body-text"[^>]*>(.*)', re.S | re.I)
+# The prose ends where the card of cross-references begins, when there is one.
+_BODY_TEXT_RE = re.compile(r'<div\b[^>]*\bclass="body-text"[^>]*>(.*?)(?:<h2>Cross-references</h2>|\Z)', re.S | re.I)
 # Sample-edition furniture on every link that leaves the sample; it is not the
 # book's words and must not become a headword.
 _OUTSIDE_SAMPLE_RE = re.compile(r'<span\b[^>]*\bclass="outside-sample".*?</span>', re.S | re.I)
@@ -351,6 +357,10 @@ def _after_title(text: str, title: str) -> str:
         text = text[len(title):]
     return _LEADING_PUNCT.sub("", text).strip()
 GLOSS_WORDS = 8
+
+
+#: An article that only sends the reader elsewhere says nothing of its subject.
+_ONLY_POINTS_RE = re.compile(r"\(?(?:Vid|See|Consult)\b", re.I)
 
 
 def display_gloss(body, article, *, words=GLOSS_WORDS):
@@ -441,9 +451,10 @@ def label_content_entries(entries, articles):
         forms = [title]
         if article is not None:
             gloss = display_gloss(body, article)
-            if gloss:
+            if gloss and not _ONLY_POINTS_RE.match(gloss):
                 forms.append(f"{title} — {gloss}")
-            forms.append(f'{title} (vol. {article["volume"]}, p. {article["page_start"]})')
+            volume = "" if current_corpus().article_volumes == 1 else f'vol. {article["volume"]}, '
+            forms.append(f'{title} ({volume}p. {article["page_start"]})')
         candidate = None
         for form in forms:
             form = form if len(form) <= 90 else form[:87] + "…"
@@ -734,7 +745,7 @@ def build_edition(output: Path, *, sample=True, native_search=False):
             if "«MATH" in a["body"] or "«EQN" in a["body"]:
                 render_article(a, target="epub", epub_bundled=policy)
         math_assets.generate(math_assets.take_collected(), svg=True, png=False)
-        resources = {"britannica.css": stylesheet().encode("utf-8"), **font_resources()}
+        resources = {css_name(): stylesheet().encode("utf-8"), **font_resources()}
         entries, source_assets, contributors = {}, {}, {}
         aliases = defaultdict(set)
         failures = []
@@ -771,7 +782,8 @@ def build_edition(output: Path, *, sample=True, native_search=False):
             from wikikit.mdx.navigation import add_reference_aliases, load_contributors
             alias_report = add_reference_aliases(articles, aliases)
             (output / "alias_report.json").write_text(json.dumps(alias_report, ensure_ascii=False, indent=2), encoding="utf-8")
-            load_contributors(articles, contributors)
+            if current_corpus().bind_contributors:
+                load_contributors(articles, contributors)
         for slug, info in contributors.items():
             c = info["person"]
             body = "<h1>" + html.escape(c["full_name"]) + "</h1><p>" + html.escape(c.get("credentials", "")) + "</p><p>" + html.escape(c.get("description", "")) + "</p><h2>Articles" + (" in this sample" if sample else "") + "</h2>"
@@ -780,7 +792,8 @@ def build_edition(output: Path, *, sample=True, native_search=False):
             if bio:
                 body += list_links([("Biographical article", policy.url_for(stable_id_from_filename(bio)))])
             entries[brand("key_prefix") + "contributor:" + slug] = wrap(body)
-        ct_raw = (ROOT / current_corpus().derived("classified_toc.json")).read_bytes()
+        ct_raw = ((ROOT / current_corpus().derived("classified_toc.json")).read_bytes()
+                  if current_corpus().topics else b'{"categories": []}')
         topics, _ = _topic_index(json.loads(ct_raw))
         topic_count = 0
         sample_memberships = defaultdict(list)
@@ -896,7 +909,7 @@ def build_edition(output: Path, *, sample=True, native_search=False):
         from wikikit.mdx.checksums import write_checksums, write_shipped_text
         write_shipped_text(output / "manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
         write_shipped_text(output / "source-link-issues.json", json.dumps(source_link_issues, ensure_ascii=False, indent=2))
-        shutil.copyfile(_PKG / "export" / "download_assets" / "LICENSE", output / "LICENSE")
+        shutil.copyfile(current_corpus().data("templates/license.txt"), output / "LICENSE")
         from wikikit.mdx.readme import edition_readme
         write_shipped_text(output / "README.md",
                            edition_readme(sample, native_search, article_count=len(articles)))
