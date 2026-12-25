@@ -294,7 +294,7 @@ class Host:
         elif self.missing(name):
             there = self.cf.create_distribution_with_tags(DistributionConfigWithTags={
                 "DistributionConfig": self.config(cert, search_host, self.access_control()),
-                "Tags": items(self.tags)})["Distribution"]
+                "Tags": {"Items": self.tags}})["Distribution"]
         else:
             return None
         if self.apply:
