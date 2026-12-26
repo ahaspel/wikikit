@@ -95,11 +95,11 @@ def main():
     meili_request("POST", "/indexes",
                   {"uid": INDEX_NAME, "primaryKey": "id"})
     meili_request("PATCH", f"/indexes/{INDEX_NAME}/settings", {
-        "searchableAttributes": ["title", "title_plain", "body", "contributors", "plain"],
+        "searchableAttributes": ["title", "title_plain", "known_as.name", "body", "contributors", "plain"],
         "displayedAttributes": [
             "id", "title", "article_type", "volume", "page_start",
             "page_end", "body", "body_start", "body_length", "filename",
-            "contributors",
+            "contributors", "known_as",
         ],
         "filterableAttributes": [
             "volume", "article_type", "body_length", "page_start",
@@ -140,6 +140,7 @@ def main():
             "id": article["id"],
             "title": article["title"],
             "title_plain": plain_spellings(article["title"]),
+            "known_as": article.get("known_as", []),
             "plain": plain_spellings(body),
             "article_type": article.get("article_type", "article"),
             "volume": article["volume"],

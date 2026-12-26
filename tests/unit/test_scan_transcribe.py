@@ -483,3 +483,18 @@ def test_a_figure_not_inset_is_set_after_its_paragraph_as_before():
     texts = {"c1s1": f"{PARA}\nornamented with\n[[FIGURE]]\nmoldings.\n\nNext."}
     plain = assemble_page(items, texts, {"c1f1": "x.png"}, 300)
     assert assemble_page(items, texts, {"c1f1": "x.png"}, 300, insets={}) == plain
+
+
+@pytest.mark.parametrize("before, after, joined", [
+    ("(''Welck-", "''er'', ''Tril.''", "(''Welcker'', ''Tril.''"),
+    ("(''Cel-''", "larius'', ''Geogr.''", "(''Cellarius'', ''Geogr.''"),
+    ("61.—''Dio''", "Cass.'', 57", "61.—''Dio Cass.'', 57"),
+    ("(''Schöll'',", "Hist. Lit. Gr.'', vol. 3", "(''Schöll, Hist. Lit. Gr.'', vol. 3"),
+    ("—Compare", "Arnob.'', 4, p. 131", "—Compare ''Arnob.'', 4, p. 131"),
+    # nothing amiss: an italic that runs across, one that begins, one that ended
+    ("the ''Greek", "Anthology'', vol. 3", "the ''Greek Anthology'', vol. 3"),
+    ("in the", "book ''De Lege'', 3", "in the book ''De Lege'', 3"),
+    ("of ''Gellius''", "(''Noct. Att.'', 3)", "of ''Gellius'' (''Noct. Att.'', 3)"),
+])
+def test_an_italic_across_a_cut_has_one_pair_of_marks(before, after, joined):
+    assert join_across_cut(before, after) == joined

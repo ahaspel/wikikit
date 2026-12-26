@@ -12,6 +12,7 @@ docs/xref_resolution_strategy.md, [[project_resolver_consolidation]].
 Sole (re)writer of `xref_resolution.jsonl`; patches each article JSON in place
 (body, word_count, xrefs panel, rendered_html).
 """
+from wikikit import known_as
 from wikikit.corpora import current_corpus
 import json
 import sys
@@ -117,6 +118,10 @@ def resolve_and_render(session, payloads: dict, decorate=None) -> int:
         n += 1
         if n % 5000 == 0:
             print(f"  [xrefs] resolved + rendered {n} articles…", flush=True)
+
+    named = known_as.attach(payloads.values(), known_as.known_names(current_corpus()))
+    if named:
+        print(f"  [names] {named} names readers know articles by")
 
     # ONE-SHOT guard: on a deferred export the corpus yields tens of
     # thousands of references; zero across the whole corpus means the bodies

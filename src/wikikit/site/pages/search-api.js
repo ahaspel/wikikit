@@ -66,6 +66,26 @@
     return n;
   }
 
+  // The name a reader knows the article by, when the query is nearer that than
+  // the title the book prints: "Livy" for LIVIUS, and the part that is he.
+  function knownAs(hit, q) {
+    let best = null, rank = Math.min(titleRank(hit.title, q), 5);
+    for (const known of (hit.known_as || [])) {
+      const r = titleRank(known.name, q);
+      if (r < rank) { best = known; rank = r; }
+    }
+    return best;
+  }
+
+  // How a hit is headed and where it leads: the printed title, with the name
+  // it was found by, and that name's own part of the article.
+  function hitTitle(hit) {
+    return (hit.title || "") + (hit._knownAs ? ` (${hit._knownAs.name})` : "");
+  }
+  function hitAnchor(hit) {
+    return hit._knownAs && hit._knownAs.section ? "#section-" + hit._knownAs.section : "";
+  }
+
   // Rank a set of Meilisearch hits into THE order both views show: title-match
   // tier (exact→first-word→word→prefix→substring→body-only), then more body
   // matches, then alpha.  Pure function of the hits, so the dropdown and the page
@@ -74,6 +94,11 @@
     for (const h of (hits || [])) {
       h._titleRank = titleRank(h.title, q);
       h._titleMatches = ftCountMatches(h.title, q);
+      h._knownAs = knownAs(h, q);
+      if (h._knownAs) {
+        h._titleRank = titleRank(h._knownAs.name, q);
+        h._titleMatches = Math.max(1, h._titleMatches);
+      }
       h._bodyMatches = ftCountMatches(h.body, q);
       h._matchCount = h._titleMatches + h._bodyMatches;
     }
@@ -139,7 +164,7 @@
   }
 
   window.BritannicaSearch = { fold, titleRank, ftCountMatches, rankHits,
-    findMatches, markMatches, snippet };
+    hitTitle, hitAnchor, findMatches, markMatches, snippet };
 
   function createSearchClient(meiliUrl, meiliKey) {
     async function searchFulltext(q, options) {
@@ -163,7 +188,7 @@
           // Full display set so BOTH views render straight from the hit — no
           // second source needed.
           attributesToRetrieve: ["id", "title", "filename", "body", "body_start",
-            "volume", "page_start", "page_end", "article_type", "contributors"],
+            "volume", "page_start", "page_end", "article_type", "contributors", "known_as"],
         };
         // Plates inherit their parent article's title, so without this filter
         // searching "SHIPBUILDING" returns the main article plus its plate
@@ -189,7 +214,8 @@
           // The substring gate only applies to a TEXT query — a bare by:Name
           // has no q, and its match lives in the contributors field.
           .filter(h => !q
-            || ftCountMatches(h.body, q) > 0 || ftCountMatches(h.title, q) > 0)
+            || ftCountMatches(h.body, q) > 0 || ftCountMatches(h.title, q) > 0
+            || knownAs(h, q))
           .filter(h => !by || fold(h.contributors || "").includes(fold(by)))
           .filter(h => !excludeFilenames.has(h.filename));
     }

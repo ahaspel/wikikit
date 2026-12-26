@@ -51,6 +51,7 @@ function initTypeahead({
       const q = encodeURIComponent(item._query || "");
       url += (url.includes("?") ? "&" : "?") + `q=${q}&match=1`;
     }
+    url += item.anchor || "";
     location.href = url;
   }
 
@@ -97,7 +98,8 @@ function initTypeahead({
       const hits = await searchClient.rankedSearch(q, { limit: 50 });
       if (myToken !== ftToken) return;
       const items = hits.slice(0, 16).map(h => ({
-        title: h.title,
+        title: BritannicaSearch.hitTitle(h),
+        anchor: BritannicaSearch.hitAnchor(h),
         filename: h.filename,
         body_start: h.body_start,
         _kind: h._titleMatches > 0 ? "title" : "fulltext",

@@ -27,6 +27,7 @@ from wikikit.render.inline import (
     _article_url,
 )
 from wikikit.corpora import current_corpus
+from wikikit.render.run_on import break_at_dashes
 from wikikit.markers import markers_to_text
 # ── marker constants ──
 TITLE_OPEN, TITLE_CLOSE = "«TITLE:", "«/TITLE»"
@@ -432,6 +433,8 @@ def _render_body(article, ctx):
     # as balanced markers — no render_paragraph, no `\n\n` split, no block re-scan.
     if current_corpus().parts_apart:
         marked = _RUN_ON_PART_RE.sub("«P»", marked)
+    if current_corpus().dash_paragraphs:
+        marked = break_at_dashes(marked)
     detect_sections([marked], ctx)
     body_html = decode_inline("«P»" + marked, escape=True, body_blocks=True, ctx=ctx)
     if current_corpus().parts_apart:

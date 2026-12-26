@@ -88,6 +88,7 @@ def test_every_field_is_read_by_something():
     #   cited_names, article_parts  elements._book_refs — the book's own
     #               references, and the numbered parts they point to
     #   parts_apart  render.article — a line of its own for each numbered part
+    #   dash_paragraphs  render.article — the paragraphs a book runs on, a dash between
     #   transcription_notice  render.article, export.tei — the line under a heading
     #   transcriber  export.tei, export.download — the TEI edition's credit
     #   topics      export.download, mdx.build — the classified index
@@ -121,7 +122,7 @@ def test_every_field_is_read_by_something():
     #               of the engine's site pages
     #   site_dir    site.build — the book's own pages, served beside them
     assert fields == {"title_end", "title_qualifier", "article_end", "addresses_by_place",
-                      "cited_names", "cite_index", "article_parts", "parts_apart", "companions", "transcription_notice",
+                      "cited_names", "cite_index", "article_parts", "parts_apart", "dash_paragraphs", "companions", "transcription_notice",
                       "transcriber", "topics", "dataset_name", "dataset_repo", "search_example", "author",
                       "work_name", "edition_label", "monogram", "search_key", "search_index",
                       "analytics_code", "volume_scans_url", "contributor_example",

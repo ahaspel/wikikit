@@ -663,7 +663,7 @@
         el.innerHTML = hits.map(hit => {
           const fmt = hit._formatted || {};
           // No title highlighting — only article body text matches.
-          const titleRaw = hit.title || "";
+          const titleRaw = BritannicaSearch.hitTitle(hit);
           const titleEsc = ftEscapeHtml(titleRaw);
           const pr = hit.page_start === hit.page_end
             ? `p.${hit.page_start}` : `pp.${hit.page_start}\u2013${hit.page_end}`;
@@ -697,7 +697,7 @@
             }
           }
           return `<div class="result">
-            <div class="result-title"><a href="${viewerUrl(hit.filename)}">${titleEsc}</a>${countBadge}</div>
+            <div class="result-title"><a href="${viewerUrl(hit.filename)}${BritannicaSearch.hitAnchor(hit)}">${titleEsc}</a>${countBadge}</div>
             <div class="result-meta">@@if volumes@@Volume ${hit.volume} \u00b7 @@end@@${pr}</div>
             ${occHtml}
           </div>`;

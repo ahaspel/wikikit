@@ -50,6 +50,7 @@ KNOWN_DATA = frozenset({
     "corrections.json",          # source typos, applied as the page is read
     "patches.json",              # words and formulas laid on fetched pages (wikikit.scan.patches)
     "hyphen_map.json",           # corpus-frequency dehyphenation
+    "known_as.json",             # the names readers know its articles by (wikikit.known_as)
     "contributor_aliases.json",  # contributor name adjudications
     "signatures.json",           # signature templates -> the initials the page prints
     "xref_adjudications.json",   # cross-reference picks made by hand
@@ -182,6 +183,9 @@ class Corpus:
     #: runs them on, a dash between: eight men called Achilles in one paragraph.
     #: A matter of display: the text keeps the dash, the page breaks there.
     parts_apart: bool = False
+    #: Does the book run its paragraphs on, a long dash between them?  Then each
+    #: is shown as a paragraph (`wikikit.render.run_on`); again display only.
+    dash_paragraphs: bool = False
     #: ARTICLES THAT BELONG TOGETHER: ``companions(rows)`` -> {filename:
     #: (words, filename)} — a line under the heading, "words" linked to the
     #: other (Anthon's Supplement goes on with the dictionary's articles).

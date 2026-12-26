@@ -455,6 +455,10 @@ def _closers() -> list[str]:
     return sorted({c.close for c in constructs()}, key=len, reverse=True)
 
 
+#: An italic's mark, opening or closing: two marks, neither a bold's three.
+_ITALIC = re.compile(r"(?<!')''(?!')")
+
+
 def join_across_cut(before: str, after: str) -> str:
     """Two readings of one paragraph, cut between them, as one.
 
@@ -483,7 +487,28 @@ def join_across_cut(before: str, after: str) -> str:
                 before, after = before[:-len(c.close)], after[len(c.open):]
                 merged = True
                 break
-    return _join_words(before, after)
+    return _join_words(*_italic_across(before, after))
+
+
+def _italic_across(before: str, after: str) -> tuple[str, str]:
+    """An italic the cut runs through, whose two readers disagreed about it:
+    one pair of marks, not a mark over or a mark short, which would turn every
+    italic after it on its line inside out (Anthon's PERSIA, NEPOS)."""
+    line = before.rsplit("\n", 1)[-1]
+    left_open = len(_ITALIC.findall(line)) % 2 == 1
+    if left_open:
+        # "(''Welck-" | "''er'', ''Tril.''": opened again, though never closed
+        return before, re.sub(r"^''(?=\w)", "", after)
+    mark = _ITALIC.search(after.split("\n", 1)[0])
+    closes = mark and re.search(r"[^\s(\[“‘—]$", after[:mark.start()]) \
+        and not re.match(r"\w", after[mark.end():])
+    if not closes:
+        return before, after
+    # "''Dio''" | "Cass.'', 57": closed at the cut, and not opened again
+    closed = re.search(r"(?<!')''(?!')([-,;:.]?)$", before)
+    if closed:
+        return before[:closed.start()] + closed.group(1), after
+    return before, "''" + after               # "Compare" | "Arnob.'', 4"
 
 
 #: A dash set close to the word on the side the cut left us ("vol. 2, p. 265.—"
@@ -843,7 +868,7 @@ def _quote_open(text: str) -> bool:
     either at the line's end)."""
     last = text.rsplit("\n", 1)[-1]
     bold = len(re.findall(r"'''", last))
-    italic = len(re.findall(r"(?<!')''(?!')", last)) + len(re.findall(r"'''''", last))
+    italic = len(_ITALIC.findall(last)) + len(re.findall(r"'''''", last))
     return bool(bold % 2 or italic % 2)
 
 

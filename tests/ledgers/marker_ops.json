@@ -3,6 +3,7 @@
   "src/wikikit/markers.py": "the marker lexicon",
   "src/wikikit/render/inline.py": "the site/epub decoder",
   "src/wikikit/render/article.py": "the render shell (TITLE/SH peels)",
+  "src/wikikit/render/run_on.py": "a run-on paragraph's break, set at render (reads markers, changes none)",
   "src/wikikit/export/markdown.py": "the markdown decoder",
   "src/wikikit/export/tei.py": "the TEI decoder",
   "src/wikikit/pipeline/stages/elements/__init__.py": "walker + body/sub-sup producers",
