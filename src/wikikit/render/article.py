@@ -406,6 +406,16 @@ def _contain(fragment):
         f"</{t}>" for t in ("span", "div") for _ in range(depth[t]))
 
 
+#: A part the book numbers, run on after a dash (or where one has worn away
+#: after a bracket): `stamp_article_parts`' anchor.
+_RUN_ON_PART_RE = re.compile(r"(?:\s*—\s*|(?<=\.\))\s)(?=«ANCHOR:[ivxl]+\|[IVXL]+»)")
+
+
+#: The paragraph such a part opens: a section of the article, not one more
+#: paragraph of its running text, so the stylesheets set it flush.
+_PART_P_RE = re.compile(r'<p>(?=<span id="section-[ivxl]+" class="section-anchor"></span>[IVXL]+\b)')
+
+
 def _render_body(article, ctx):
     body = article.get("body") or ""
     marked = re.sub(r"^«TITLE:[\s\S]*?«/TITLE»", "", body, count=1)
@@ -420,8 +430,12 @@ def _render_body(article, ctx):
     # run.  decode_inline(body_blocks=True) is the ONE mechanical decoder: it owns every block form
     # in place (page markers, «SH», «EQN» grids, «VERSE»/«OUTLINE», the cols≥10 wide-table wrap)
     # as balanced markers — no render_paragraph, no `\n\n` split, no block re-scan.
+    if current_corpus().parts_apart:
+        marked = _RUN_ON_PART_RE.sub("«P»", marked)
     detect_sections([marked], ctx)
     body_html = decode_inline("«P»" + marked, escape=True, body_blocks=True, ctx=ctx)
+    if current_corpus().parts_apart:
+        body_html = _PART_P_RE.sub('<p class="part">', body_html)
     # De-dup colliding section ids in the SAME document order detect_sections used, so
     # each TOC link resolves to its own anchor (first keeps section-<slug>, reuses get -N).
     id_seen = {}

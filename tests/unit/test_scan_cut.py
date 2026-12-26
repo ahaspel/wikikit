@@ -239,6 +239,60 @@ def test_a_column_lost_to_faint_print_is_placed_by_the_declared_width():
     assert 600 <= told[0] <= 655 and 1180 <= told[1] <= 1225
 
 
+LISTS = [(130 + 280 * i, 130 + 280 * i + 200) for i in range(6)]
+
+
+def six_lists(pale=False, shadow=False, flecks=False):
+    """Six narrow lists of words; `pale`: the type fades toward the page's left
+    side, as a curled leaf is scanned; `shadow`: past the last list the
+    binding's dark line, and the edge of the next leaf's type beyond it;
+    `flecks`: a speck at the pale list's side now and then."""
+    im = Image.new("L", (W + 180, H), 232)
+    d = ImageDraw.Draw(im)
+    d.rectangle((700, 60, 1100, 60 + LINE), fill=20)          # the running head
+    rng = np.random.default_rng(1891)
+    for i, (x0, x1) in enumerate(LISTS):
+        grey = (165, 152, 140, 125, 60, 20)[i] if pale else 20
+        for y in range(TOP, H - 120, LEAD):
+            d.rectangle((x0, y, x1 - int(rng.integers(0, 80)), y + LINE), fill=grey)
+            if shadow:
+                d.rectangle((W + 170, y, W + 180, y + LINE), fill=20)
+    if shadow:
+        d.rectangle((W + 120, 0, W + 125, H), fill=40)
+    if flecks:
+        for y in range(TOP + 5, H - 120, 260):
+            d.rectangle((126, y, 128, y + 5), fill=20)
+    return im
+
+
+def _six(im):
+    return _columns_of(plan(im, [], angle=0.0, n_columns=6, column_width=280))
+
+
+def _holds_the_lists(cols):
+    return len(cols) == 6 and all(a <= x0 and x1 <= b for (a, b), (x0, x1) in zip(cols, LISTS))
+
+
+def test_a_list_printed_pale_at_the_pages_side_is_no_margin():
+    im = six_lists(pale=True)
+    assert _holds_the_lists(_six(im))
+    assert _six(im)[0][0] < LISTS[0][0]                       # paper left outside the type
+
+
+def test_the_shadow_of_the_binding_is_no_column_rule():
+    assert _holds_the_lists(_six(six_lists(shadow=True)))
+
+
+def test_a_gutter_is_not_looked_for_past_half_a_column():
+    assert _holds_the_lists(_six(six_lists(pale=True, shadow=True)))
+
+
+def test_a_pale_column_is_cut_between_its_lines():
+    p = plan(six_lists(pale=True, flecks=True), [], angle=0.0, n_columns=6, column_width=280)
+    seams = [i.box[1] for i in p.items if i.column == 1 and i.kind == "text"][1:]
+    assert seams and all((y - TOP) % LEAD > LINE for y in seams)
+
+
 def test_one_declared_column_is_the_whole_width():
     p = plan(list_page(title=False), [], angle=0.0, n_columns=1)
     assert len(_columns_of(p)) == 1

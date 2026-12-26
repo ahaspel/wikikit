@@ -87,6 +87,7 @@ def test_every_field_is_read_by_something():
     #   title_qualifier  transform_articles.walk_article — what tells namesakes apart
     #   cited_names, article_parts  elements._book_refs — the book's own
     #               references, and the numbered parts they point to
+    #   parts_apart  render.article — a line of its own for each numbered part
     #   transcription_notice  render.article, export.tei — the line under a heading
     #   transcriber  export.tei, export.download — the TEI edition's credit
     #   topics      export.download, mdx.build — the classified index
@@ -114,12 +115,13 @@ def test_every_field_is_read_by_something():
     #   article_pages  volumes.article_ws_range / in_article_range — the walk's span
     #   empty_records  mdx.build (the gate + exclusions), mdx.release (the count)
     #   sampler_volume  the book's deploy — the sampler EPUB it builds and uploads
+    #   sample_letter  epub.build --sample, site.serve.download_home — the free letter
     #   work_name, edition_label, monogram, search_key, search_index, analytics_code,
     #   volume_scans_url, contributor_example  site.build.fill — the tokens
     #               of the engine's site pages
     #   site_dir    site.build — the book's own pages, served beside them
     assert fields == {"title_end", "title_qualifier", "article_end", "addresses_by_place",
-                      "cited_names", "cite_index", "article_parts", "companions", "transcription_notice",
+                      "cited_names", "cite_index", "article_parts", "parts_apart", "companions", "transcription_notice",
                       "transcriber", "topics", "dataset_name", "dataset_repo", "search_example", "author",
                       "work_name", "edition_label", "monogram", "search_key", "search_index",
                       "analytics_code", "volume_scans_url", "contributor_example",
@@ -128,7 +130,7 @@ def test_every_field_is_read_by_something():
                       "captions_small", "text_rules", "key", "title", "scan_name", "article_starts",
                       "is_plate", "plate_title", "alias_sources",
                       "bind_contributors", "ancillary",
-                      "article_pages", "empty_records", "sampler_volume",
+                      "article_pages", "empty_records", "sampler_volume", "sample_letter",
                       "pages", "raw_dir", "data_files", "data_dir",
                       "site", "short_name", "file_stem", "slug", "key_prefix",
                       "urn", "source_url", "search_name", "concept_doi",

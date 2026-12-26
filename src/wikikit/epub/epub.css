@@ -57,6 +57,9 @@ h5 { font-size: 1em; font-weight: bold; margin: 0.7em 0 0.2em; text-align: left;
    small-type extract — and vol 1 p. 390 shows the scan indenting every
    paragraph of such an extract, the first included. */
 .body-text > p:first-of-type { text-indent: 0; }
+/* A numbered part (`Corpus.parts_apart`): a section, not a paragraph. */
+.body-text p.part { text-indent: 0; margin-top: 0.9em; }
+.body-text > p.part:first-of-type { margin-top: 0; }
 /* An extract block opens with bare text rather than a <p>, so its first
    paragraph is unreachable from a `p` rule and the indent has to come from the
    block itself.  Safe: 293 of 293 such openings in the sample begin a new

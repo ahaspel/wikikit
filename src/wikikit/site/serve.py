@@ -115,6 +115,8 @@ def download_home() -> dict[str, str]:
     home = {_archive_name(part): derived for part in ("corpus", "maps", "tei")}
     if corpus.sampler_volume is not None:
         home[f"{corpus.slug}-vol{corpus.sampler_volume:02d}.epub"] = "epub"
+    if corpus.sample_letter is not None:
+        home[f"{corpus.slug}-sample.epub"] = "epub"
     home["manifest.json"] = home["README.md"] = corpus.derived("download").as_posix()
     return home
 

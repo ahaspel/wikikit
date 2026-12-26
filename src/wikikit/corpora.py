@@ -67,7 +67,7 @@ KNOWN_DATA = frozenset({
     "templates/dataset_schema.json",  # one record of articles.jsonl (none)
     "templates/license.txt",          # the terms shipped with the dataset and the dictionary (none)
     "epub_cover.jpg",            # the EPUB's cover: a finished image, used as-is
-    "epub_cover_volume.jpg",     # its single-volume builds' cover, when that names the volume
+    "epub_cover_volume.jpg",     # the cover of a build of one volume, or of the sample letter
     "templates/mdx_description.html",         # the reader's Dictionary info:
     "templates/mdx_description_sample.html",  #   $articles $contributors $illustrations $headwords $site
     "templates/mdx_about.html",        # the help page's paragraph about the book: $site $host
@@ -178,6 +178,10 @@ class Corpus:
     #: "—II. A king of Thebes"): ``article_parts(body)`` -> [(position, name)]
     #: over the walked body.  Each is an anchor `cite_index` can name.
     article_parts: Callable[[str], list] | None = None
+    #: Does each of those parts begin a line of its own as we show it?  Anthon
+    #: runs them on, a dash between: eight men called Achilles in one paragraph.
+    #: A matter of display: the text keeps the dash, the page breaks there.
+    parts_apart: bool = False
     #: ARTICLES THAT BELONG TOGETHER: ``companions(rows)`` -> {filename:
     #: (words, filename)} — a line under the heading, "words" linked to the
     #: other (Anthon's Supplement goes on with the dictionary's articles).
@@ -289,6 +293,9 @@ class Corpus:
     empty_records: dict[str, str] = field(default_factory=dict)
     #: The volume published as the free single-volume EPUB sampler (deploy.sh).
     sampler_volume: int | None = None
+    #: The letter a one-volume book gives away as its free EPUB sample
+    #: (``epub.build --sample``): a book with no volume to spare spares a letter.
+    sample_letter: str | None = None
     #: the book's data files, from ``KNOWN_DATA``, and the folder they live in.
     data_files: frozenset[str] = field(default_factory=frozenset)
     data_dir: str = "data"

@@ -575,9 +575,17 @@ def list_stems(volumes=None):
     return stems
 
 
+def sample_stems(letter):
+    """The stems of the articles under one letter, accents aside."""
+    def first(stem):
+        with open(os.path.join(ARTICLES_DIR, stem + ".json"), encoding="utf-8") as f:
+            return unicodedata.normalize("NFD", json.load(f).get("title") or stem)[:1].upper()
+    return [s for s in list_stems() if first(s) == letter]
+
+
 def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ARTICLES_DIR,
                images="diet", nav_articles=False,
-               cover_volumes=None, nudge=0, keep_stage=False, log=_log):
+               cover_volumes=None, sample_of=None, nudge=0, keep_stage=False, log=_log):
     global _NUDGE
     _NUDGE = nudge
     """Build a chunk-packed EPUB from the given corpus stems.  Returns a stats dict."""
@@ -1385,7 +1393,11 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     site, host = brand("site"), brand("site").split("://", 1)[-1]
     years, of_n = _html.escape(book.need("years")), book.need("article_volumes")
     closing = f'<p><a href="{site}">{host}</a></p>'
-    if of_n == 1:
+    if sample_of:                    # one letter of a one-volume book, given away
+        count_line = f"{n_arts:,} of the {sample_of:,} articles · {years}"
+        closing = (f"<p>This is a free sample.  The complete edition, all {sample_of:,} articles, is at "
+                   f'<a href="{site}/download.html">{host}</a>.</p>')
+    elif of_n == 1:
         count_line = f"{n_arts:,} articles · {years}"
     elif len(vols_present) == 1:
         # Single-volume book = the sampler form: honest count line + the
@@ -1663,6 +1675,7 @@ def main(argv=None):
     g = ap.add_mutually_exclusive_group(required=True)
     g.add_argument("--volume", type=int, action="append", help="volume(s) to include")
     g.add_argument("--all", action="store_true", help="the whole edition")
+    g.add_argument("--sample", action="store_true", help="the book's free letter (`sample_letter`)")
     ap.add_argument("--target", choices=("epub", "kindle"), default="epub")
     ap.add_argument("--images", choices=("diet", "full"), default="diet",
                     help="diet = display-resolution re-encodes (default); full = source bytes")
@@ -1683,7 +1696,8 @@ def main(argv=None):
     if args.chunk_target:
         pack.TARGET_CHUNK = args.chunk_target
         pack.HARD_SPLIT = int(args.chunk_target * 1.5)
-    stems = list_stems(None if args.all else args.volume)
+    letter = current_corpus().need("sample_letter") if args.sample else None
+    stems = sample_stems(letter) if letter else list_stems(None if args.all else args.volume)
     if args.limit:
         stems = stems[:args.limit]
     if args.exclude:
@@ -1693,6 +1707,9 @@ def main(argv=None):
     if args.all:
         name, ident = slug, f"{urn}:complete"
         title = book_title
+    elif letter:
+        name, ident = f"{slug}-sample", f"{urn}:sample-{letter}"
+        title = f"{book_title} — The Letter {letter}"
     else:
         vols = "-".join(f"{v:02d}" for v in sorted(args.volume))
         name = f"{slug}-vol{vols}"
@@ -1705,7 +1722,8 @@ def main(argv=None):
     out = args.out or os.path.join(ROOT, f"{name}{suffix}.epub")
     build_epub(stems, out, target=args.target, title=title, ident=ident,
                images=args.images, nav_articles=args.nav_articles,
-               cover_volumes=None if args.all else sorted(args.volume),
+               cover_volumes=None if args.all else [1] if letter else sorted(args.volume),
+               sample_of=len(list_stems()) if letter else None,
                nudge=args.nudge, keep_stage=args.keep_stage)
 
 

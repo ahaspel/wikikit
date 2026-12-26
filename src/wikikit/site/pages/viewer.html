@@ -201,6 +201,15 @@
       text-indent: 0;
     }
 
+    /* A numbered part (`Corpus.parts_apart`): a section, not a paragraph. */
+    .body-text p.part {
+      text-indent: 0;
+      margin-top: 0.9em;
+    }
+    .body-text > p.part:first-of-type {
+      margin-top: 0;
+    }
+
     /* An extract block opens with bare text rather than a <p>, so its first
        paragraph is unreachable from a `p` rule and the indent has to come from
        the block itself.  Safe: 293 of 293 such openings in the sample begin a

@@ -805,19 +805,25 @@ def columns(dark, top, bottom, left, right, n_columns: int | None = None,
         opened = view(np.pad(view(np.pad(share, 3, mode="edge"), 7).min(axis=1), 3, mode="edge"), 7).max(axis=1)
         win = max(5, width // 120)
         free = np.convolve(opened, np.ones(2 * win + 1) / (2 * win + 1), mode="same")
-        windows = [(int(width * (i / n_columns - 0.15)), int(width * (i / n_columns + 0.15)))
+        # never past half a column: six narrow lists' gutters all slipped one
+        # list over (Century vol. 8 leaves 852, 854)
+        near = min(0.15, 0.5 / n_columns)
+        windows = [(int(width * (i / n_columns - near)), int(width * (i / n_columns + near)))
                    for i in range(1, n_columns)]
         at = _spaced(free, windows, column_width) if column_width and n_columns > 2 else []
         cuts = []
         for i, (lo, hi) in enumerate(windows, 1):
+            if at:                             # the middle of the white it lies in
+                lo, hi = max(lo, at[i - 1] - WIDTH_OFF), min(hi, at[i - 1] + WIDTH_OFF + 1)
+            # looked for where the gutter is: the shadow of the binding, a
+            # column's width away, runs down the page like a rule (Century
+            # vol. 8 leaves 852-858)
             rx = _column_rule(dark, top, bottom, left + lo, left + hi)
             if rx is not None:                 # the book drew the division: cut on it
                 cuts.append(rx)
                 continue
-            if at:                             # the middle of the white it lies in
-                lo, hi = max(lo, at[i - 1] - WIDTH_OFF), min(hi, at[i - 1] + WIDTH_OFF + 1)
-            near = free[lo:hi]
-            s, e = min((r for r in runs(near <= near.min() + 0.01)),
+            white = free[lo:hi]
+            s, e = min((r for r in runs(white <= white.min() + 0.01)),
                        key=lambda r: abs(lo + (r[0] + r[1]) / 2 - (at[i - 1] if at else width * i / n_columns)))
             cuts.append(left + lo + (s + e) // 2)
         edges = [left] + cuts + [right]
@@ -1243,10 +1249,14 @@ def reading_order(figures: list, key=lambda f: f.box) -> list:
 
 def _frame(grey):
     """(top, head split, bottom, left, right) of the page's text block, from
-    the page's grey levels."""
+    the page's grey levels.  The sides are the type's as `type_mask` takes it:
+    a column scanned pale at the page's edge is no margin (Century vol. 8, the
+    spelling lists: the first of six lists lost; pp. 6580, 6604: the first
+    letter of each line shaved, 2026-12-26)."""
     dark = grey < INK
     top, bottom = _body_rows(dark)
-    cols_any = np.where(dark[top:bottom].sum(axis=0) > (bottom - top) * 0.002)[0]
+    block = type_mask(grey)[top:bottom] | dark[top:bottom]
+    cols_any = np.where(block.sum(axis=0) > (bottom - top) * 0.002)[0]
     return (top, _head_split(dark, top, bottom, black_mask(grey)), bottom,
             int(cols_any.min()), int(cols_any.max()) + 1)
 
@@ -1255,6 +1265,10 @@ def _frame(grey):
 #: column cut is wider somewhere (a serif, a bar, a bowl).
 RULE_WIDTH = 7
 RULE_REACH = 12
+
+
+#: Paper left outside the type at the page's two sides (`plan`).
+SIDE_PAD = 10
 
 
 def _white_row(dark, y, step, left, right, reach, top, bottom):
@@ -1600,7 +1614,9 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
             mi = model_ink.setdefault(ci, [0, 0])
             mi[0] += len(mine)
             mi[1] += len(ink_figures(dark, y0, y1, a, b))
-            for kind, box in _column_items(dark, head_over(a, b, y0), y1, a, b, mine, max_h):
+            # the lines as `type_mask` takes them: by `INK` a pale column shows
+            # none, and its strips were cut through words (vol. 8 leaves 852-858)
+            for kind, box in _column_items(page_type, head_over(a, b, y0), y1, a, b, mine, max_h):
                 add(kind, box, ci)
 
     y = split
@@ -1620,4 +1636,10 @@ def plan(img: Image.Image, figures: list[dict], max_h: int | None = MAX_H,
     # where it opened.  Nothing on the page lies in it.
     out.items = [it for it in out.items if it.box[2] > it.box[0] and it.box[3] > it.box[1]]
     out.items = _along_the_rule(dark, out.items, left, right)
+    # paper left outside the type at the page's sides: faint letters fade
+    # past the ink that places the side
+    outer = {left: max(0, left - SIDE_PAD), right: min(grey.shape[1], right + SIDE_PAD)}
+    out.items = [it if it.kind == "figure" else replace(it, box=(
+        outer.get(it.box[0], it.box[0]), it.box[1], outer.get(it.box[2], it.box[2]), it.box[3]))
+        for it in out.items]
     return out
