@@ -18,7 +18,7 @@ the son of Peleus. Choose **Scan** to check the passage against the printed page
 | *Encyclopædia Britannica*, Eleventh Edition | Wikisource | [Read](https://britannica11.org/) · [Downloads](https://britannica11.org/download.html) | [britannica-edition](https://github.com/ahaspel/britannica-edition) |
 | Anthon’s *Classical Dictionary*, Fourth Edition | Page scans | [Read](https://classicaldictionary.org/) · [Downloads](https://classicaldictionary.org/download.html) | [anthon-edition](https://github.com/ahaspel/anthon-edition) |
 | *The Century Dictionary and Cyclopedia* | Page scans | Transcription and proofreading in progress | [century-edition](https://github.com/ahaspel/century-edition) |
-| *Dictionary of National Biography* | Wikisource and scans | In preparation | — |
+| *Dictionary of National Biography* | Wikisource and scans | In preparation | [dnb-edition](https://github.com/ahaspel/dnb-edition) |
 
 Both published editions are free to read online. The download pages offer
 free datasets and TEI files, plus paid EPUB and MDX editions.
