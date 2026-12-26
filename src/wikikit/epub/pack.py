@@ -189,7 +189,10 @@ def split_article(xhtml, target=None, hard=None):
 
     card_open = _open_tag(card)
     # Continuation pieces drop the article-anchor id (one anchor per article).
+    # `data-of` says whose they are: the search page shows passages from them.
     cont_attrs = {k: v for k, v in card.items() if k != "id"}
+    if card.get("id"):
+        cont_attrs["data-of"] = card.get("id")
     cont_el = ET.Element(card.tag, cont_attrs)
     card_open_cont = _open_tag(cont_el)
     body_open = _open_tag(body)
@@ -323,6 +326,21 @@ _EPUBLINK_RE = re.compile(r'href="epublink:([^"#]+)(?:#([^"]*))?"')
 _EPUBCONTRIB_RE = re.compile(r'href="epubcontrib:([^"]+)"')
 _ROOT_HREF_RE = re.compile(r'href="(/[^"]*)"')
 _HTTP_HREF_RE = re.compile(r'href="(https?://[^"]*&quot;[^"]*)"')
+
+
+_BLOCK_OPEN_RE = re.compile(r"<(?:p|li|tr|h[2-6]|div|blockquote|caption|figcaption|dt|dd)\b(?![^>]*/>)(?![^>]*\sid=)")
+
+
+def number_blocks(xhtml):
+    """Give every block of a finished chunk that has no id one of its own (t1, t2 …),
+    so the search page can link to the paragraph that holds a passage."""
+    n = 0
+
+    def add(m):
+        nonlocal n
+        n += 1
+        return f'{m[0]} id="t{n}"'
+    return _BLOCK_OPEN_RE.sub(add, xhtml)
 
 
 def chunk_ids(xhtml):

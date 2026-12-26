@@ -67,6 +67,7 @@ KNOWN_DATA = frozenset({
     "templates/dataset_schema.json",  # one record of articles.jsonl (none)
     "templates/license.txt",          # the terms shipped with the dataset and the dictionary (none)
     "epub_cover.jpg",            # the EPUB's cover: a finished image, used as-is
+    "epub_cover_volume.jpg",     # its single-volume builds' cover, when that names the volume
     "templates/mdx_description.html",         # the reader's Dictionary info:
     "templates/mdx_description_sample.html",  #   $articles $contributors $illustrations $headwords $site
     "templates/mdx_about.html",        # the help page's paragraph about the book: $site $host
@@ -308,9 +309,9 @@ class Corpus:
     dataset_name: str | None = None  # "encyclopaedia-britannica-11th-edition" — the dataset's manifest
     dataset_repo: str | None = None  # "britannica11/eb1911" — its place on HuggingFace
     search_example: str | None = None  # "waterloo cavalry" — the EPUB's full-text search box
-    #: Single-volume builds the cover image is right for.  EB1911's cover is a
-    #: photograph of VOLUME I's title page, so it serves the complete edition
-    #: and the vol-1 sampler, and would mislabel any other volume's book.
+    #: Single-volume builds the book has a cover for: `epub_cover_volume.jpg`
+    #: if it declares one, else `epub_cover.jpg`.  EB1911's is VOLUME I's title
+    #: page, right for the vol-1 sampler and wrong for any other volume.
     cover_volumes: frozenset[int] = field(default_factory=frozenset)
     #: Where this book's OUTPUTS go (the export, bundles, reports, caches) and
     #: where its images are stored.  No default: two books sharing a root is

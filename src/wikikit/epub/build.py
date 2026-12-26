@@ -369,7 +369,8 @@ def install_cover(dest, volumes=None) -> tuple[int, int]:
     if volumes is not None and not set(volumes) <= book.cover_volumes:
         raise SystemExit(f"{book.key} has no cover for a build of volume(s) {sorted(volumes)}; "
                          f"its cover serves {sorted(book.cover_volumes) or 'the complete edition only'}")
-    src = book.data("epub_cover.jpg")
+    own = volumes is not None and book.has_data("epub_cover_volume.jpg")
+    src = book.data("epub_cover_volume.jpg" if own else "epub_cover.jpg")
     shutil.copyfile(src, dest)
     with Image.open(src) as im:
         return im.size
@@ -484,14 +485,35 @@ def bundle_math_png(body, dst_dir, seen):
 _NUDGE = 0     # set per build via build_epub(nudge=); shifts every chunk's byte offsets
 
 
-#: The end of a piece of text that stands on its own line.
-_BLOCK_END_RE = re.compile(r"</(?:li|p|div|h[1-6]|td|th|tr|dt|dd|caption|figcaption|blockquote)>(?=<)")
+#: The end of a piece of text that stands on its own line (a script is passed over whole).
+_BLOCK_END_RE = re.compile(r"<script\b[\s\S]*?</script>|</(?:li|p|div|h[1-6]|td|th|tr|dt|dd|caption|figcaption|blockquote)>(?=<)")
 
 
-def xhtml_doc(title, body):
+def remember_js():
+    """The last search, kept for the reader's return: a reading app discards the
+    page on leaving it, and typing in one is laborious.  Both search pages keep
+    the one search.  An app may refuse a page storage, so each place is tried and
+    a refusal only forgets."""
+    key = json.dumps(brand("slug") + "-search")
+    return (
+        f"var KEPT={key};\n"
+        "function keep(q){\n"
+        ' ["localStorage","sessionStorage"].forEach(function(s){try{window[s].setItem(KEPT,q);}catch(e){}});\n'
+        ' try{window.name=KEPT+":"+q;}catch(e){}\n'
+        "}\n"
+        "function recall(){\n"
+        " var q=null;\n"
+        ' ["localStorage","sessionStorage"].forEach(function(s){if(q===null)try{q=window[s].getItem(KEPT);}catch(e){}});\n'
+        ' if(q===null&&String(window.name).indexOf(KEPT+":")===0)q=window.name.slice(KEPT.length+1);\n'
+        ' var el=document.getElementById("q");\n'
+        " if(q&&!el.value){el.value=q;run();}\n"
+        "}\n")
+
+
+def xhtml_doc(title, body, head=""):
     # A reader's own search reads a page's raw text, where only whitespace parts
     # one block from the next: without it a list reads PINDARPLATOPLUTARCH.
-    body = _BLOCK_END_RE.sub(lambda m: m[0] + "\n", body)
+    body = _BLOCK_END_RE.sub(lambda m: m[0] if m[0].startswith("<script") else m[0] + "\n", body)
     # The nudge comment exists to dislodge a POSITIONAL Amazon-converter bug: a
     # byte-offset-dependent silent ET rejection (CASTANETS — the identical span
     # passed when shifted).  Undetectable locally; any global offset shift clears
@@ -501,7 +523,7 @@ def xhtml_doc(title, body):
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">\n'
         f"<head>\n<meta charset=\"utf-8\"/>\n<title>{_html.escape(title)}</title>\n"
-        '<link rel="stylesheet" type="text/css" href="style.css"/>\n</head>\n'
+        f'<link rel="stylesheet" type="text/css" href="style.css"/>\n{head}</head>\n'
         f"<body>\n{pad}{body}\n</body>\n</html>\n"
     )
 
@@ -519,6 +541,21 @@ def _letter_of(title):
         if ch.isdigit():
             return "#"
     return "#"
+
+
+def page_file_name(first, last, n):
+    """The file name of the page of articles from `first` to `last`, the nth:
+    PLATE-to-PLATTSMOUTH-0652.xhtml.  A reader's own search (Thorium) heads its
+    results with the file name when the contents do not list the page, so the name
+    says what is on it.  Plain letters only; the number keeps every name distinct."""
+    def word(title, whole):
+        title = title if whole else title.split(",")[0]
+        plain = unicodedata.normalize("NFKD", spell_ligatures(title)).encode("ascii", "ignore").decode()
+        return re.sub(r"[^A-Za-z0-9]+", "-", plain.replace("'", ""))[:40].strip("-")
+    a, b = word(first, False), word(last, False)
+    if a == b and first != last:
+        a, b = word(first, True), word(last, True)
+    return "-".join(filter(None, [a, "to" if a and b and a != b else "", b if b != a else "", f"{n:04d}"])) + ".xhtml"
 
 
 # ── the build ─────────────────────────────────────────────────────────────
@@ -660,8 +697,8 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
 
     # ── pass 2: plan — split, assign chunks, build the anchor map ────────
     log("pass 2: plan chunks")
-    def chunk_name(n):
-        return f"c{n:04d}.xhtml"
+    def chunk_name(n):          # settled only once every article has its page
+        return page_file_name(*chunk_titles[n], n)
 
     assignment = {}          # stem -> [chunk index per piece]
     anchor_map = {}          # anchor id -> chunk file (article anchors, sections, split-article ids)
@@ -669,7 +706,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
 
     def chunk_title(n):
         first, last = chunk_titles.get(n, ("", ""))
-        return (first if first == last else f"{first} – {last}") or chunk_name(n)[:-6]
+        return (first if first == last else f"{first} – {last}") or f"Page {n + 1}"
 
     chunk_idx, chunk_size = 0, 0
     n_pieces_total = 0
@@ -679,24 +716,27 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         pieces = pack.split_article(xhtml)
         split = len(pieces) > 1
         chunks_of = []
+        opens_volume = meta[stem]["volume"] not in first_chunk_of_vol
         for pi, piece in enumerate(pieces):
-            if chunk_size and chunk_size + len(piece) > pack.TARGET_CHUNK * 1.35:
+            # A volume opens on a page of its own, so its hub can stand before it.
+            if chunk_size and (chunk_size + len(piece) > pack.TARGET_CHUNK * 1.35
+                               or (opens_volume and pi == 0)):
                 chunk_idx, chunk_size = chunk_idx + 1, 0
             chunks_of.append(chunk_idx)
-            cname = chunk_name(chunk_idx)
             t = _title_text(meta[stem]["title"])
             chunk_titles.setdefault(chunk_idx, [t, t])[1] = t
             for aid in pack.chunk_ids(piece):
                 if split or aid == pack.article_anchor(stem) or "-section-" in aid:
-                    anchor_map[aid] = cname
+                    anchor_map[aid] = chunk_idx
             chunk_size += len(piece)
         assignment[stem] = chunks_of
         n_pieces_total += len(pieces)
         v = meta[stem]["volume"]
         if v not in first_chunk_of_vol:
-            first_chunk_of_vol[v] = chunk_name(chunks_of[0])
+            first_chunk_of_vol[v] = chunks_of[0]
             first_stem_of_vol[v] = stem
     n_chunks = chunk_idx + 1
+    anchor_map = {aid: chunk_name(n) for aid, n in anchor_map.items()}
     log(f"  {n_chunks} chunks, {n_pieces_total - len(spine_stems)} split pieces beyond 1:1")
 
     # ── contributors appendix, packed like the articles ──────────────────
@@ -843,7 +883,9 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         "if(w.indexOf(q)!==-1)return 2;if(t.indexOf(q)===0)return 3;"
         "if(t.indexOf(q)!==-1)return 4;return 5;}\n"
         'function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;");}\n'
+        + remember_js() +
         "function run(){\n"
+        ' keep(document.getElementById("q").value.trim());\n'
         ' var q=fold(document.getElementById("q").value.trim());\n'
         ' var out=document.getElementById("results");\n'
         ' if(!q){out.innerHTML="";return;}\n'
@@ -886,6 +928,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         "});\n"
         'document.getElementById("fallback").style.display="none";\n'
         'document.getElementById("box").style.display="block";\n'
+        "recall();\n"
         "//]]>\n")
     if with_search:
         open(os.path.join(oebps, "search.xhtml"), "w", encoding="utf-8").write(xhtml_doc(
@@ -903,7 +946,8 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
             f'<script>{search_script}</script>'))
 
     # ── Full-Text Search: the whole corpus as an embedded inverted index
-    # (epub/fts.py — AND-of-words, article granularity, no phrases/snippets).
+    # (epub/fts.py — AND-of-words), which then opens the articles it lists to show
+    # the passages themselves.
     # Its own page so Title Search stays instant; only opening this page pays
     # the ~30MB asset load.  Kindle: absent with the rest of the scripted UI. ──
     if with_search:
@@ -912,9 +956,13 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         for s in fts_docs:
             coll.add(_title_text(meta[s]["title"]),
                      f"{anchor_map[pack.article_anchor(s)]}#{pack.article_anchor(s)}",
-                     load(s).get("body") or "")
+                     load(s).get("body") or "",
+                     [chunk_name(ci) for ci in sorted(set(assignment[s]))[1:]])
         asset = coll.asset_js()
         open(os.path.join(oebps, "fts-data.js"), "w", encoding="utf-8").write(asset)
+        with open(os.path.join(oebps, "found.js"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(FTS.FOUND_JS + 'document.addEventListener("DOMContentLoaded",function(){foundMark('
+                    + json.dumps(brand("slug") + "-search-found") + ");});\n")
         # The site's ranking, carried in as the site serves it rather than retyped — same file
         # `mdx/native.py` copies into the dictionary package.  Safe to load here:
         # it defines functions and assigns `window.BritannicaSearch`; its only
@@ -924,12 +972,15 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         log(f"fts: {len(fts_docs)} docs, {len(coll.by_term):,} terms, "
             f"asset {len(asset)/1e6:.1f}MB")
         ft_script = (
-            "\n//<![CDATA[\n" + FTS.DECODER_JS +
+            "\n//<![CDATA[\n" + FTS.DECODER_JS + FTS.PASSAGES_JS + FTS.SHOW_JS +
             'function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;");}\n'
+            + remember_js() +
             "function run(){\n"
             ' var q=document.getElementById("q").value.trim();\n'
+            " keep(q);\n"
             ' var out=document.getElementById("results");\n'
             ' var note=document.getElementById("note");\n'
+            " showStop();\n"
             ' if(!q){out.innerHTML="";note.textContent="";return;}\n'
             " var r=ftsQuery(q);\n"
             ' var msg=[];\n'
@@ -971,16 +1022,17 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
             "  var cover=0;\n"
             "  for(var k=0;k<terms.length;k++)if(tf.indexOf(terms[k])!==-1)cover++;\n"
             "  var rank=TR?TR(d[0],q):(cover?2:5);\n"
-            "  hits.push([rank,-cover,d[0],d[1]]);\n"
+            "  hits.push([rank,-cover,d[0],d[1],d]);\n"
             " }\n"
             " hits.sort(function(a,b){return a[0]-b[0]||a[1]-b[1]||"
             "(a[2]<b[2]?-1:a[2]>b[2]?1:0);});\n"
             ' var html="";\n'
             # tuple is [rank, -coverage, title, href] — title 2, href 3
             " for(var j=0;j<Math.min(hits.length,200);j++)"
-            "html+='<li><a href=\"'+hits[j][3]+'\">'+esc(hits[j][2])+'</a></li>';\n"
+            "html+='<li><a href=\"'+hits[j][3]+'\">'+esc(hits[j][2])+'</a><div class=\"passages\"></div></li>';\n"
             " if(hits.length>200)html+='<li>\\u2026 '+(hits.length-200)+' more \\u2014 add a word</li>';\n"
             " out.innerHTML=html;\n"
+            " showPassages(hits.slice(0,200).map(function(h){return h[4];}),q,terms);\n"
             "}\n"
             'document.getElementById("q").addEventListener("input",run);\n'
             'document.getElementById("go").addEventListener("click",function(e){e.preventDefault();run();});\n'
@@ -1008,6 +1060,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
             "});\n"
             'document.getElementById("fallback").style.display="none";\n'
             'document.getElementById("box").style.display="block";\n'
+            "recall();\n"
             "//]]>\n")
         open(os.path.join(oebps, "fulltext.xhtml"), "w", encoding="utf-8").write(xhtml_doc(
             "Full-Text Search",
@@ -1015,8 +1068,8 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
             '<p id="fallback">This page needs a reader that runs scripts (Thorium, most '
             'desktop readers).  Without scripts, use your reader\u2019s built-in search.</p>'
             '<div id="box" style="display:none">'
-            '<p>Every article containing <i>all</i> of the words you type '
-            '(word order and phrases are not considered).</p>'
+            '<p>Every article containing <i>all</i> of the words you type, with the '
+            'passages where they stand.  Choose a passage to go to it.</p>'
             '<p><input type="text" id="q" placeholder="e.g. ' + _html.escape(current_corpus().need("search_example")) + '" '
             'style="width:80%;font-size:1.1em;padding:0.3em"/> '
             '<a href="#" id="go" class="key key-ctl">Search</a></p>'
@@ -1245,28 +1298,34 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     # volume links target CHUNK anchors, so its Volumes branch comes after the
     # front-matter branches instead of first.
     index_li = '<li><a href="index.xhtml">A–Z Index</a></li>'
+    # Calibre heads a search result with the nearest contents entry BEFORE it in
+    # spine order.  So each volume's hub leads that volume's articles, and the A–Z
+    # has an entry of its own to head the title lists that follow the text.
+    hubs_lead = len(first_chunk_of_vol) > 1 and not nav_articles
     vols_branch = f"<li><span>Volumes</span><ol>{vol_lis}</ol></li>" if not one_volume else ""
+    # A build of one volume names every page of its articles here, because a reader
+    # that searches the book (Thorium) heads its results from the contents, and shows
+    # the file name of a page they leave out (hence page_file_name).  The complete
+    # Britannica would need 900 lines, and Thorium folds none of them away.
+    def _page_li(fname, label):
+        return f'<li><a href="{fname}">{_html.escape(label)}</a></li>'
+    articles_branch = ""
+    if len(first_chunk_of_vol) == 1 and not nav_articles:
+        articles_branch = "<li><span>Articles</span><ol>" + "".join(
+            _page_li(chunk_name(ci), chunk_title(ci)) for ci in sorted(chunk_titles)) + "</ol></li>"
     if one_volume:
-        # Every page of the articles and the index is named here, because a reader
-        # that searches the book (Thorium) heads its results from the contents, and
-        # shows a file name for a page they leave out.  The index comes last, so
-        # that a search meets the text before the lists of names.
-        def _page_li(fname, label):
-            return f'<li><a href="{fname}">{_html.escape(label)}</a></li>'
-        articles = "".join(_page_li(chunk_name(ci), chunk_title(ci)) for ci in sorted(chunk_titles))
-        letters = "".join(_page_li(f, index_titles[f]) for _l, f in letter_files)
-        vols_branch = f"<li><span>Articles</span><ol>{articles}</ol></li>"
-        index_li = f'<li><a href="index.xhtml">A–Z Index</a><ol>{letters}</ol></li>'
+        index_li = '<li><a href="index.xhtml">A–Z Index</a><ol>' + "".join(
+            _page_li(f, index_titles[f]) for _l, f in letter_files) + "</ol></li>"
     topics_branch = (f'<li><a href="topics.xhtml">Topics</a><ol>{topics_nav}</ol></li>'
                      if topic_files else "")
     # ONE "Search" group (user's TOC spec): Title · Full-Text.  A–Z stays
-    # reachable from the title page and the search page's no-script fallback.
+    # reachable from the title page and the search page's no-script fallback too.
     search_branch = ('<li><span>Search</span><ol>'
                      '<li><a href="search.xhtml">Title</a></li>'
                      '<li><a href="fulltext.xhtml">Full-Text</a></li>'
                      '</ol></li>'
                      if with_search else
-                     "" if one_volume else index_li)
+                     "")
     contrib_branch = ""
     if contrib_files:
         def _cg_label(a, b):
@@ -1292,11 +1351,11 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     # TOC order (user's spec): Introduction group · Search group · Volumes ·
     # Topics · Contributors · Reader's Guide.
     if one_volume:
-        nav_top = fm_branch + search_branch + topics_branch + vols_branch + index_li + contrib_branch + guide_branch
+        nav_top = fm_branch + search_branch + articles_branch + index_li + topics_branch + contrib_branch + guide_branch
     elif nav_articles:
-        nav_top = fm_branch + search_branch + topics_branch + vols_branch + contrib_branch + guide_branch
+        nav_top = fm_branch + search_branch + index_li + topics_branch + vols_branch + contrib_branch + guide_branch
     else:
-        nav_top = fm_branch + search_branch + vols_branch + topics_branch + contrib_branch + guide_branch
+        nav_top = fm_branch + search_branch + articles_branch + (vols_branch + index_li if hubs_lead else index_li + vols_branch) + topics_branch + contrib_branch + guide_branch
     nav = (
         '<?xml version="1.0" encoding="utf-8"?>\n'
         '<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" lang="en">\n'
@@ -1383,10 +1442,10 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         for piece, ci in zip(pieces, assignment[stem]):
             buffers.setdefault(ci, []).append(piece)
 
-    # Spine assembles in FOUR runs: head (titlepage) · front matter (the lookup
-    # surfaces — search/topics/A–Z — FIRST, like a print encyclopedia's guide, and
-    # so their nav entries can precede the volumes under NAV-011's monotone rule) ·
-    # the article chunks · back matter (volume browse hubs, contributors).
+    # Spine assembles in FOUR runs: head (titlepage) · front matter and the search
+    # pages · the article chunks · the lists (A–Z, volumes, topics, contributors,
+    # guide).  The lists follow the text so that a reader's own search, which goes
+    # in spine order, meets the articles before every list that names them.
     manifest, spine, spine_front, spine_back = [], [], [], []
     manifest.append('<item id="cover-image" href="cover.jpg" media-type="image/jpeg" properties="cover-image"/>')
     if target != "kindle":
@@ -1395,8 +1454,16 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     manifest.append('<item id="titlepage" href="titlepage.xhtml" media-type="application/xhtml+xml"/>')
     spine.append('<itemref idref="titlepage"/>')
     manifest.append('<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>')
+    # Pages that only list the articles, and the search pages, stand outside the reading
+    # order: still opened from the contents and by any link, but Thorium does not search
+    # them, so its results are places in the text.
+    aside = ' linear="no"' if target != "kindle" else ""
     dangling_total = []
+    hub_before = ({n: f"volume-{v:02d}.xhtml" for v, n in first_chunk_of_vol.items()}
+                  if hubs_lead else {})
     for ci in sorted(buffers):
+        if ci in hub_before:
+            spine.append(f'<itemref idref="bro-{hub_before[ci][7:-6]}"{aside}/>')
         cname = chunk_name(ci)
         raw = "".join(buffers[ci])
         own = pack.chunk_ids(raw)
@@ -1405,22 +1472,28 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         # Resolution touches only hrefs — text equality against the raw chunk is exact.
         if pack.text_of(resolved) != pack.text_of(raw):
             raise GateFailure(f"{cname}: resolution changed chunk text")
+        if with_search:
+            resolved = pack.number_blocks(resolved)
         has_svg = "<svg" in resolved
         open(os.path.join(oebps, cname), "w", encoding="utf-8").write(
-            xhtml_doc(chunk_title(ci), resolved))
-        props = ' properties="svg"' if has_svg else ""
+            xhtml_doc(chunk_title(ci), resolved,
+                      '<script src="found.js"></script>\n' if with_search else ""))
+        props = " ".join(filter(None, ["scripted" if with_search else "", "svg" if has_svg else ""]))
+        props = f' properties="{props}"' if props else ""
         manifest.append(f'<item id="id-{cname[:-6]}" href="{cname}" '
                         f'media-type="application/xhtml+xml"{props}/>')
         spine.append(f'<itemref idref="id-{cname[:-6]}"/>')
 
     # Hub/ancillary pages ride in the nav's branch order (NAV-011): standard =
-    # browse hubs, topics, search, A–Z before the chunks; contributors after.  The
+    # front matter and search before the chunks; every list after.  The
     # fullnav variant's volume links target chunks, so its browse hubs move to the
     # back and search/topics/A–Z lead.
     def _mspine(lst, items):
+        linear = "" if items is fm_items or items is guide_items else aside
         for iid, fname, extra in items:
             manifest.append(f'<item id="{iid}" href="{fname}" media-type="application/xhtml+xml"{extra}/>')
-            lst.append(f'<itemref idref="{iid}"/>')
+            if fname not in hub_before.values():      # already in the spine, before its volume
+                lst.append(f'<itemref idref="{iid}"{linear}/>')
 
     browse_items = [("bro-" + f[7:-6], f, "") for f in browse_files]
     topic_items = (([("topics", "topics.xhtml", "")]
@@ -1434,20 +1507,15 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     fm_items = [(f"fm-{i}", fname, "") for i, (fname, _t, _b) in enumerate(fm_pages)]
     guide_items = [(f"gd-{i}", fname, "")
                    for i, (fname, _t, _b, _p) in enumerate(guide_pages)]
-    if one_volume:
-        for grp in (fm_items, search_items, topic_items):
-            _mspine(spine_front, grp)
-        for grp in (index_items, contrib_items, guide_items):
-            _mspine(spine_back, grp)
-    elif nav_articles:
+    if nav_articles:
         for grp in (fm_items, search_items, index_items, topic_items):
             _mspine(spine_front, grp)
         for grp in (browse_items, contrib_items, guide_items):
             _mspine(spine_back, grp)
     else:
-        for grp in (fm_items, search_items, index_items, browse_items, topic_items):
+        for grp in (fm_items, search_items):
             _mspine(spine_front, grp)
-        for grp in (contrib_items, guide_items):
+        for grp in (index_items, browse_items, topic_items, contrib_items, guide_items):
             _mspine(spine_back, grp)
     head_n = 1 if target == "kindle" else 2      # kindle: no cover page (titlepage only)
     spine = spine[:head_n] + spine_front + spine[head_n:] + spine_back
@@ -1462,6 +1530,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     if with_search:
         manifest.append('<item id="fts-data" href="fts-data.js" '
                         'media-type="application/javascript"/>')
+        manifest.append('<item id="found-js" href="found.js" media-type="text/javascript"/>')
         manifest.append('<item id="search-api" href="search-api.js" '
                         'media-type="application/javascript"/>')
     manifest.append('<item id="css" href="style.css" media-type="text/css"/>')
