@@ -416,9 +416,9 @@ def _produce_body(raw, inner, context, inner_registry):
     # space.  Nothing raw leaks; the render sees only «BR» / «P» / spaces.
     out = _dehyphenate(re.sub(r"\n{2,}", "«P»", raw))
     sep = "«BR»" if context.parent_label in ("POEM", "PPOEM") else " "
+    before = getattr(context, "prev_marker", "") or ""
     return _stamp_section_headings(
-        _stamp_see_windows(_stamp_qv_windows(out.replace("\n", sep))),
-        getattr(context, "prev_marker", ""))
+        _stamp_see_windows(_stamp_qv_windows(out.replace("\n", sep), before)), before)
 
 
 # A `(q.v.)` site: EB's own cue that the preceding words name an EB article.
@@ -432,20 +432,45 @@ def _produce_body(raw, inner, context, inner_registry):
 # ([[feedback_fill_dumb_fish_smart]]; J7 of docs/sweeper_removal.md).
 # A `(q.v.)` directly after a link («/LN» is a boundary char) gets no stamp —
 # a linked reference is already asserted, and the cue is just prose.
-_QV_STAMP_RE = re.compile(
-    r"([^«»\x01\x03|.;:!?()\n]{1,80})\(q\.v\.\)")
+#
+# ITALICS ARE THE BOOK'S DRESS, not part of the reference: the cue is found
+# set "(q.v.)", "(''q.v.'')", "(''q.v''.)" or "''(q.v.)''", and the name before
+# it plain or in italics ("''Landsknechte'' (''q.v.'')", stamped inside them).
+# Requiring the plain cue left every proofread page's references unlinked where
+# Wikisource had not linked them (SCEPTICISM's Joseph Glanvill, 2026-12-26).
+#
+# The cue is found first and the window read back from it: a pattern that
+# opens with the window tries 80 characters at every place in the book.
+_QV_CUE_RE = re.compile(
+    r"(?:«/I»)?\s*(?:«I»)?\((?:«I»)?q\.\s?v(?:\.«/I»|«/I»\.|\.)\)(?:«/I»)?")
+_QV_WINDOW_RE = re.compile(r"[^«»\x01\x03|.;:!?()\n]{1,80}\Z")
+# AFTER A LINK the reference is already made, and what stands between it and the
+# cue belongs to it: "«LN…»acid«/LN»s (q.v.)", "«LN…»Lapp«/LN» tribe", "«LN…»Raymund
+# «/LN» of Antioch", "«LN…»René«/LN», duke of Lorraine".  Stamped, those bound S,
+# TRIBE, ANTIOCH and LORRAINE.  Only a further name is a reference of its own:
+# "«LN…»Anu«/LN», Bel and Ea (q.v.)", "«LN…»vipers«/LN» and cobras".
+_QV_LINKED_BEFORE_RE = re.compile(r"«/LN»(?:«/[A-Z]+»)*\Z")
+_QV_FURTHER_NAME_RE = re.compile(r"\s*(?:and|or)\s|\s*,(?!\s*(?:[\w'’-]+\s+){1,2}of\s)")
 
 
-def _stamp_qv_windows(text: str) -> str:
-    def _stamp(m: re.Match) -> str:
-        span = m.group(1)
-        window = span.strip()
+def _stamp_qv_windows(text: str, prev_marker: str = "") -> str:
+    """`prev_marker`: what stands before this run — a link, as often as not,
+    for a link is an element of its own and the run begins after it."""
+    out, at = [], 0
+    for cue in _QV_CUE_RE.finditer(text):
+        m = _QV_WINDOW_RE.search(text, max(at, cue.start() - 80), cue.start())
+        window = m.group(0).strip() if m else ""
         if not re.search(r"\w", window):          # nothing to reference
-            return m.group(0)
-        lead = span[:len(span) - len(span.lstrip())]
-        tail = span[len(span.rstrip()):]
-        return f"{lead}«LN[w]:{window}|{window}«/LN»{tail}(q.v.)"
-    return _QV_STAMP_RE.sub(_stamp, text)
+            continue
+        before = text[at:m.start()] if at else prev_marker + text[:m.start()]
+        if (_QV_LINKED_BEFORE_RE.search(before)
+                and not _QV_FURTHER_NAME_RE.match(m.group(0))):
+            continue
+        start = text.index(window, m.start())
+        end = start + len(window)
+        out += [text[at:start], f"«LN[w]:{window}|{window}«/LN»", text[end:cue.end()]]
+        at = cue.end()
+    return "".join(out) + text[at:]
 
 
 # A see/cf/compare cue: an EDITORIAL pointer whose window runs FORWARD.  Same

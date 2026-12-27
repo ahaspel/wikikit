@@ -96,6 +96,7 @@ CLASSIFIED_TOC = current_corpus().derived("classified_toc.json")
 # The trusted-xref ladder runs the fill rungs in two tiers over BOTH the target
 # and the display name: every full-containment rung on either name before any
 # partial-match recovery rung — a tight display match beats a loose target one.
+_XREF_NAMED = ("exact", "alt", "fold")      # the title, or another name of it, entire
 _XREF_TIGHT = ("exact", "alt", "fold", "subset", "superset")
 # EB's OWN cue (`q.v.`) asserts the target is an EB article, so a loose rung may
 # still bind.  An EMBEDDED wikilink asserts nothing of the sort — it points into
@@ -1173,6 +1174,13 @@ class LinkResolver:
                     if r is _SELF or not r:
                         continue
                     fn_c, sect_c = r
+                    # The word BESIDE the cue is part of the reference.  Past
+                    # the name rungs a title may bind that the cut merely
+                    # contains: "nitric acid oxidizes it to parabanic acid
+                    # (q.v.)" bound NITRIC ACID.
+                    if (not self._holds_last_word(cut, fn_c)
+                            and self._xref_pass(cut, prose, self_fn, _XREF_NAMED) != r):
+                        continue
                     nw = len(cut.split())
                     cur = best.get(fn_c)
                     if cur is None or nw < cur[0]:     # minimal binding cut
@@ -1193,6 +1201,13 @@ class LinkResolver:
                     fn_b, (_, cut_b, sect_b) = max(best.items(), key=_spec)
                     return fn_b, sect_b, self._grow_cut(cut_b, name, fn_b)
         return None, None, None
+
+    def _holds_last_word(self, cut: str, fn: str) -> bool:
+        """Is the last word of a window cut, a plural or not, one of the bound
+        title's?"""
+        stem = lambda w: fold_accents(w).lower().rstrip("s")
+        last = next((w for w in map(stem, reversed(re.findall(r"\w+", cut))) if w), "")
+        return last in {stem(w) for w in re.findall(r"\w+", self.title_by_fn.get(fn, ""))}
 
     def _grow_cut(self, cut: str, name: str, fn: str) -> str:
         """Grow a minimal binding cut OUTWARD while each adjacent window word

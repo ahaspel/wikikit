@@ -119,6 +119,51 @@ def test_multiple_qv_windows() -> None:
     assert targets == {"ARISTOTLE", "AND PLATO"}
 
 
+@pytest.mark.parametrize("text, stamped", [
+    ("of Joseph Glanvill («I»q.v.«/I»), which",
+     "«LN[w]:of Joseph Glanvill|of Joseph Glanvill«/LN» («I»q.v.«/I»), which"),
+    ("Narses («I»q.v«/I».), who", "«LN[w]:Narses|Narses«/LN» («I»q.v«/I».), who"),
+    ("Narses «I»(q.v.)«/I», who", "«LN[w]:Narses|Narses«/LN» «I»(q.v.)«/I», who"),
+    ("the «I»Landsknechte«/I» («I»q.v.«/I»)",
+     "the «I»«LN[w]:Landsknechte|Landsknechte«/LN»«/I» («I»q.v.«/I»)"),
+    ("the «I»Landsknechte«/I» (q.v.)",
+     "the «I»«LN[w]:Landsknechte|Landsknechte«/LN»«/I» (q.v.)"),
+])
+def test_qv_is_a_reference_however_it_is_set(text, stamped) -> None:
+    """Italics on the cue, or on the name before it, are dress: it links alike."""
+    from wikikit.pipeline.stages.elements import _stamp_qv_windows
+    assert _stamp_qv_windows(text) == stamped
+
+
+@pytest.mark.parametrize("text", [
+    "«LN:Acid|acid«/LN»s («I»q.v.«/I»)",
+    "«LN:Acid|acid«/LN»s (q.v.)",
+    "«LN:Acid|«I»acid«/I»«/LN» («I»q.v.«/I»)",
+    "«I»«LN:Acid|acid«/LN»«/I» («I»q.v.«/I»)",
+    "«LN:Lapps|Lapp«/LN» tribe («I»q.v.«/I»)",
+    "«LN:Raymund|Raymund«/LN» of Antioch («I»q.v.«/I»)",
+    "«LN:René|René«/LN», duke of Lorraine («I»q.v.«/I»)",
+    "«LN:Burns|Burns«/LN»’s (q.v.)",
+])
+def test_qv_after_a_link_and_its_own_words_gets_no_stamp(text) -> None:
+    from wikikit.pipeline.stages.elements import _stamp_qv_windows
+    assert _stamp_qv_windows(text) == text
+
+
+def test_a_link_is_known_across_the_edge_of_its_run() -> None:
+    """The page being built holds a link as an element beside the text run."""
+    from wikikit.pipeline.stages.elements import _stamp_qv_windows
+    link, run = "«LN:Acid|acid«/LN»", "s («I»q.v.«/I»), and Plato (q.v.)"
+    assert _stamp_qv_windows(run, link) == (
+        "s («I»q.v.«/I»)«LN[w]:, and Plato|, and Plato«/LN» (q.v.)")
+    assert _stamp_qv_windows("«/I» tribe (q.v.)", "«I»" + link) == "«/I» tribe (q.v.)"
+
+
+def test_qv_after_a_link_and_a_further_name_is_that_name() -> None:
+    results = _stamped("«LN:Anu|Anu«/LN», Bel and Ea («I»q.v.«/I»)")
+    assert [r["normalized_target"] for r in results if r.get("window")] == ["BEL AND EA"]
+
+
 def test_qv_after_link_gets_no_stamp() -> None:
     """A linked reference is already asserted — the cue is just prose."""
     from wikikit.pipeline.stages.elements import _stamp_qv_windows
