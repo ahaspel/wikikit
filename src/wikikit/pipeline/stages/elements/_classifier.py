@@ -894,6 +894,8 @@ def _list_node(items: "list[ListRow]", start: int = 0,
         depth = items[start].depth if start < len(items) else 1
     kind = items[start].kind if start < len(items) else "ol"
     ltype = items[start].ltype if start < len(items) else ""
+    first = items[start].number if start < len(items) else 0
+    said = ltype + (f":{first}" if first > 1 else "")
     phs: list[str] = []
     reg: dict[str, ClassifiedElement] = {}
     i = start
@@ -919,7 +921,7 @@ def _list_node(items: "list[ListRow]", start: int = 0,
         reg[iph] = ClassifiedElement("LIST_ITEM", "", item_body, item_reg)
         phs.append(iph)
     return ClassifiedElement(
-        "LIST", f"{kind}:{ltype}" if ltype else kind, "".join(phs), reg), i
+        "LIST", f"{kind}:{said}" if said else kind, "".join(phs), reg), i
 
 
 def _classify_list(items: "list[ListRow]") -> ClassifiedElement:
@@ -1262,6 +1264,10 @@ def classify(
     # the same decomposer, `list-style-type` supplying the numbering.
     if shape == SHAPE_HTML_TAG and re.match(r"<\s*ol\b", raw, re.IGNORECASE):
         return _classify_html_list_composite(raw)
+    # `{{*!/s}}…{{*!/e}}`: the same LIST in Wikisource's paged templates.
+    if shape == SHAPE_PAIRED_WRAPPER and re.match(r"\{\{\s*\*!", raw):
+        from wikikit.pipeline.stages.elements._ordered_list import paged_items
+        return _classify_list(paged_items(raw))
     # `{{ppoem|…}}` is VERSE in template form — decompose its verse (control params dropped)
     # into nodes here, not a produce-time re-parse in the leaf producer.
     if re.match(r"\{\{\s*ppoem\b", raw, re.IGNORECASE):

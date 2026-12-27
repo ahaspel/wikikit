@@ -411,8 +411,8 @@ def decode_inline(h, *, escape=False, skip_math=False, article_url=None,
     # regex would mis-pair on the first inner close.  The browser numbers the
     # items from the list's own `type`; nothing is minted into the text.
     h = OL_OPEN_RE.sub(
-        lambda m: (f'<ol style="list-style-type:{m.group(1)}">' if m.group(1)
-                   else "<ol>"), h)
+        lambda m: ("<ol" + (f' style="list-style-type:{m.group(1)}"' if m.group(1) else "")
+                   + (f' start="{m.group(2)}"' if m.group(2) else "") + ">"), h)
     h = (h.replace("«/OL»", "</ol>").replace("«UL»", "<ul>")
           .replace("«/UL»", "</ul>")
           .replace("«LI»", "<li>").replace("«/LI»", "</li>"))

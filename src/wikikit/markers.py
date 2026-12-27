@@ -449,13 +449,17 @@ def parse_img_meta(meta_block: str) -> dict:
 # prose to the search index, the markdown export and any restyling.  Verified
 # against the scans (user, 2026-08-17): GEOLOGY p658 and ALBUMIN p553 both print
 # their numerals, so the numbering is the source's fact, not our decoration.
-OL_OPEN_RE = _re.compile(r"«OL(?:\[type:([\w-]+)\])?»")
+# `start` is the number the source says the list begins at (`<ol start=12>`),
+# where that is not 1.
+OL_OPEN_RE = _re.compile(r"«OL(?:\[(?:type:([\w-]+))?\|?(?:start:(\d+))?\])?»")
 LIST_MARKERS: tuple[str, ...] = ("«OL", "«UL»", "«LI»", "«/OL»", "«/UL»", "«/LI»")
 
 
-def ol_open(list_type: str = "") -> str:
-    """The open tag for an ordered list, carrying its stated numbering type."""
-    return f"«OL[type:{list_type}]»" if list_type else "«OL»"
+def ol_open(list_type: str = "", start: int = 1) -> str:
+    """The open tag for an ordered list, carrying its stated numbering type
+    and the number it begins at."""
+    said = "|".join([f"type:{list_type}"] * bool(list_type) + [f"start:{start}"] * (start != 1))
+    return f"«OL[{said}]»" if said else "«OL»"
 
 
 def list_type(open_tag: str) -> str:

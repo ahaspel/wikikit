@@ -475,6 +475,9 @@ _CENTER_PAIRED_NAMES: tuple[str, ...] = (
     # spec in `_TEMPLATE_STYLE_WRAPPERS` read off the Wikisource template.
     "outdent", "dent", "ti", "bold block", "x-smaller block",
     "flex wrap centre",
+    # The paged list, `{{*!/s}}` item `{{*!/i}}` item `{{*!/e}}` — a LIST, which
+    # the classifier decomposes (`_ordered_list.paged_items`).
+    "*!",
 )
 _PAIRED_NAMES_RE = "|".join(re.escape(n) for n in _CENTER_PAIRED_NAMES)
 _PAIRED_OPENER_RE = re.compile(

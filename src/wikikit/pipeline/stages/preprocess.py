@@ -105,6 +105,29 @@ _OPENS_WITH_SMALL = re.compile(r"(?:[ \t\n]|<section\b[^>\x01]*>)*" + re.escape(
                                re.IGNORECASE)
 
 
+#: The incoming page opens in running text — past any section tags, not with a
+#: heading, list, table or block of its own.
+_OPENS_MID_TEXT = re.compile(
+    r"(?:[ \t\n]|<section\b[^>\x01]*>)*(?P<text>(?:«I»|[‘“'\"(\[])*(?P<head>[^\s#*:;=<{«\x01]|"
+    r"\{\{\s*(?:hwe|hyphenated word end|lpe|sc|small-caps|sic)\s*\|)[^\n\x01]*)"
+    r"(?P<next>\n#+\s*<li\s+value)?", re.IGNORECASE)
+_ITEM_LINE = re.compile(r"(?:^|\n)[#*]+[^\n]*\Z")
+
+
+def _runs_on_in_item(emitted: str, stream: str, at: int) -> bool:
+    """Does the text at `at`, a page's first, belong to the list item the page
+    before ended in?  An item is one source line, so the join's line break
+    would end the item and its list ("…Eastern Nations in their" / "Medicine,
+    Arts, and Agriculture", AINSLIE).  It runs on unless the item reads as
+    finished and the page opens as a paragraph would; a next item that states
+    its number (`#<li value=3>`) says the list was still going."""
+    item, opens = _ITEM_LINE.search(emitted), _OPENS_MID_TEXT.match(stream, at)
+    if not item or not opens:
+        return False
+    finished = re.search(r"[.!?][)\]’”'\"]*(?:«/[A-Z]+»)*\s*\Z", emitted)
+    return bool(opens["next"] or not finished or not opens["head"].isupper())
+
+
 def _closes_small_block(emitted: str) -> bool:
     """Does the `}}` that ends `emitted` close a `{{smaller block|`?  The
     opening whose balancing close is that one (`template_end`) — never the
@@ -268,6 +291,8 @@ def stream_with_keys(
                 strip_small = True
             if clean_len:                # the volume's first page opens the
                 join = "\n\n" if breaks else "\n"   # stream; there is no seam before it
+                if not breaks and _runs_on_in_item(_emitted_tail(out, 6000), processed, end):
+                    join = " "
                 out.append(join)
                 clean_len += len(join)
             page_keys.append((clean_len, int(payload)))

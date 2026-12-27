@@ -373,8 +373,11 @@ def _lists(t: str) -> str:
     # from the emitted corpus is what caught this using @rend, which contradicted
     # the @rendition decision without being a rendition in the first place.
     def lst(kind):
-        def render(_m, inner):
-            return f'<list type="{kind}">{sub_balanced(inner, _LI_OPEN, "«/LI»", item)}</list>'
+        def render(m, inner):
+            items = sub_balanced(inner, _LI_OPEN, "«/LI»", item)
+            if kind == "ordered" and (first := _kv(m.group(1) or "").get("start")):
+                items = items.replace("<item>", f'<item n="{first}">', 1)
+            return f'<list type="{kind}">{items}</list>'
         return render
     t = sub_balanced(t, _OL_OPEN, "«/OL»", lst("ordered"))
     return sub_balanced(t, _UL_OPEN, "«/UL»", lst("bulleted"))

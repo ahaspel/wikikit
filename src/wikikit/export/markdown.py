@@ -55,6 +55,7 @@ from __future__ import annotations
 import re
 
 from wikikit.markers import (FN_OPEN_RE as _FN_OPEN,
+                                OL_OPEN_RE,
                                 TR_OPEN_RE as _TR_OPEN,
                                 balanced_end as _balanced_end,
                                 heading_echo_end,
@@ -89,7 +90,7 @@ _LEGEND_OPEN = re.compile(r"\{\{LEGEND:")
 # spelling it with a colon that could never have matched anyway.  A form kept "just
 # in case" is how the dead `«OUTLINE:` pattern lived for five weeks; if one is ever
 # emitted the leak oracle reports it, which is the point of the oracle.
-_LIST_FORMS = ((re.compile(r"«OL(?:\[type:[\w-]+\])?»"), "«/OL»", True),
+_LIST_FORMS = ((OL_OPEN_RE, "«/OL»", True),
                (re.compile(r"«UL»"), "«/UL»", False))
 _LI_OPEN = re.compile(r"«LI»")
 _SC_OPEN = re.compile(r"«SC»")
@@ -163,7 +164,12 @@ def _link_md(target: str, display: str) -> str:
     return f"[{display}]({target.strip()})"
 
 
-def _list_md(inner: str, ctx: _Ctx, ordered: bool, level: int = 0) -> str:
+def _first_number(opener: re.Match) -> int:
+    """The number an ordered list begins at: 1 unless its opening says."""
+    return int(opener[2] or 1) if opener.re is OL_OPEN_RE else 1
+
+
+def _list_md(inner: str, ctx: _Ctx, ordered: bool, level: int = 0, start: int = 1) -> str:
     """A list body → a Markdown list, keeping the SOURCE's own nesting.
 
     A sublist rides inside its parent ``«LI»``, so this recurses into the item
@@ -188,7 +194,7 @@ def _list_md(inner: str, ctx: _Ctx, ordered: bool, level: int = 0) -> str:
         return _convert(inner, ctx)
     pad = "  " * level
     lines: list[str] = []
-    for n, item in enumerate(items, 1):
+    for n, item in enumerate(items, start):
         sub = ""
         for opener, close, sub_ordered in _LIST_FORMS:
             mo = opener.search(item)
@@ -198,7 +204,7 @@ def _list_md(inner: str, ctx: _Ctx, ordered: bool, level: int = 0) -> str:
             if sub_end < 0:
                 continue
             sub = _list_md(item[mo.end():sub_end - len(close)],
-                           ctx, sub_ordered, level + 1)
+                           ctx, sub_ordered, level + 1, _first_number(mo))
             item = item[:mo.start()] + item[sub_end:]
             break
         body = _flatten(_convert(item, ctx))
@@ -371,7 +377,7 @@ def _convert(text: str, ctx: _Ctx) -> str:
                          lambda m, s: _table_to_gfm("«TABLE[]»", s, ctx))
     for opener, close, ordered in _LIST_FORMS:
         text = _sub_balanced(text, opener, close,
-                             lambda m, s, o=ordered: _list_md(s, ctx, o))
+                             lambda m, s, o=ordered: _list_md(s, ctx, o, start=_first_number(m)))
     for opener, close in ((_VERSE_OPEN, "}VERSE}"), (_IVERSE_OPEN, "}IVERSE}")):
         text = _sub_balanced(
             text, opener, close,

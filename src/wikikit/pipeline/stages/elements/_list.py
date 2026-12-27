@@ -43,10 +43,19 @@ class ListRow(NamedTuple):
     text: str
     kind: str = "ol"        # "ol" | "ul"
     ltype: str = ""         # the stated `list-style-type`; "" = the default
+    number: int = 0         # the number the source gives this item; 0 = none given
 
 
 # A `#`-marked line: the run of `#` is the depth, the rest is the item.
 HASH_ITEM_RE = re.compile(r"^(#+)\s*(.*)$")
+# `#<li value=3> …`: the item's own number, restated where a list resumes.
+_VALUE_RE = re.compile(r"<\s*li\b(?:[^>]*?\bvalue\s*=\s*[\"']?(\d+))?[^>]*>\s*", re.IGNORECASE)
+
+
+def stated_number(li: str) -> tuple[int, str]:
+    """`<li value=3> text` → (3, "text"); 0 where it states none."""
+    m = _VALUE_RE.match(li)
+    return (int(m[1] or 0), li[m.end():]) if m else (0, li)
 
 
 def is_hash_line(line: str) -> bool:
@@ -88,8 +97,9 @@ def hash_items(block: str) -> list[ListRow]:
     items: list[ListRow] = []
     for line in block.split("\n"):
         m = HASH_ITEM_RE.match(line)
-        if m and m.group(2).strip():
-            items.append(ListRow(len(m.group(1)), m.group(2).strip()))
+        number, text = stated_number(m.group(2).strip()) if m else (0, "")
+        if text:
+            items.append(ListRow(len(m.group(1)), text, number=number))
     return items
 
 
@@ -102,10 +112,11 @@ def process_list(raw, inner, context, inner_registry) -> str:
     body = substitute_children(inner, inner_registry).strip()
     if not body:
         return ""
-    kind, _, ltype = (raw or "ol").partition(":")
+    kind, _, said = (raw or "ol").partition(":")
+    ltype, _, first = said.partition(":")
     if kind == "ul":
         return f"«UL»{body}«/UL»"
-    return f"{ol_open(ltype)}{body}«/OL»"
+    return f"{ol_open(ltype, int(first or 1))}{body}«/OL»"
 
 
 def process_list_item(raw, inner, context, inner_registry) -> str:

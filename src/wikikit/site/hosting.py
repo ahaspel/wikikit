@@ -28,8 +28,6 @@ from pathlib import Path
 import boto3
 from botocore.exceptions import ClientError
 
-from wikikit.corpora import current_corpus
-
 EDGE = Path(__file__).resolve().parent / "edge"
 REGION = "us-east-1"            # where CloudFront looks for certificates
 TAG = "wikikit-site"
@@ -49,6 +47,8 @@ class NotOurs(SystemExit):
 
 
 def domain() -> str:
+    from wikikit.corpora import current_corpus
+
     return current_corpus().need("site").removeprefix("https://").strip("/")
 
 
@@ -66,8 +66,10 @@ def code(name: str, **fill: str) -> bytes:
 
 
 class Host:
-    def __init__(self, apply: bool):
-        self.apply, self.domain = apply, domain()
+    def __init__(self, apply: bool, *, static_domain: str | None = None):
+        """A standalone static site needs neither a book profile nor a search origin."""
+        self.static = static_domain is not None
+        self.apply, self.domain = apply, static_domain if self.static else domain()
         self.www = f"www.{self.domain}"
         self.serving = f"distribution for {self.domain}"
         self.tags = [{"Key": TAG, "Value": self.domain}]
@@ -251,6 +253,8 @@ class Host:
         ])
 
     def search_function(self) -> None:
+        from wikikit.corpora import current_corpus
+
         index = current_corpus().need("search_index")
         ask = lambda method, uri: (method, self.domain, f"/search-api{uri}", {})
         own = f"/indexes/{index}"
@@ -283,7 +287,7 @@ class Host:
             "SigningBehavior": "always", "OriginAccessControlOriginType": "s3"},
         )["OriginAccessControl"]["Id"]
 
-    def distribution(self, cert: str | None, search_host: str) -> dict | None:
+    def distribution(self, cert: str | None, search_host: str | None) -> dict | None:
         name = self.serving
         there = self.find_distribution()
         if there:
@@ -306,7 +310,7 @@ class Host:
                     "Condition": {"StringEquals": {"AWS:SourceArn": there["ARN"]}}}]}))
         return there
 
-    def config(self, cert: str, search_host: str, access: str) -> dict:
+    def config(self, cert: str, search_host: str | None, access: str) -> dict:
         def behaviour(target, part, cache, methods, **more):
             return {"TargetOriginId": target, "ViewerProtocolPolicy": "redirect-to-https",
                     "AllowedMethods": {**items(methods), "CachedMethods": items(["GET", "HEAD"])},
@@ -314,17 +318,21 @@ class Host:
                     "FunctionAssociations": items([{
                         "FunctionARN": f"arn:aws:cloudfront::{self.account}:function/{self.function_name(part)}",
                         "EventType": "viewer-request"}]), **more}
+        origins = [{"Id": "files", "DomainName": f"{self.domain}.s3.{REGION}.amazonaws.com",
+                    "OriginAccessControlId": access, "S3OriginConfig": {"OriginAccessIdentity": ""}}]
+        if not self.static:
+            if not search_host:
+                raise ValueError("A book needs a search host")
+            origins.append({"Id": "search", "DomainName": search_host, "CustomOriginConfig": {
+                "HTTPPort": 7700, "HTTPSPort": 443, "OriginProtocolPolicy": "http-only",
+                "OriginSslProtocols": items(["TLSv1.2"])}})
         return {
             "CallerReference": f"{TAG}-{self.domain}", "Comment": f"{TAG} {self.domain}",
-            "Aliases": items([self.domain, self.www]), "DefaultRootObject": "home.html",
-            "Origins": items([
-                {"Id": "files", "DomainName": f"{self.domain}.s3.{REGION}.amazonaws.com",
-                 "OriginAccessControlId": access, "S3OriginConfig": {"OriginAccessIdentity": ""}},
-                {"Id": "search", "DomainName": search_host, "CustomOriginConfig": {
-                    "HTTPPort": 7700, "HTTPSPort": 443, "OriginProtocolPolicy": "http-only",
-                    "OriginSslProtocols": items(["TLSv1.2"])}}]),
+            "Aliases": items([self.domain, self.www]),
+            "DefaultRootObject": "index.html" if self.static else "home.html",
+            "Origins": items(origins),
             "DefaultCacheBehavior": behaviour("files", "pages", CACHE_OPTIMIZED, ["GET", "HEAD"]),
-            "CacheBehaviors": items([behaviour(
+            "CacheBehaviors": {"Quantity": 0} if self.static else items([behaviour(
                 "search", "search", CACHE_NEVER,
                 ["GET", "HEAD", "OPTIONS", "PUT", "PATCH", "POST", "DELETE"],
                 PathPattern="/search-api/*", OriginRequestPolicyId=FORWARD_ALL_BUT_HOST)]),
@@ -333,12 +341,15 @@ class Host:
             "HttpVersion": "http2and3", "IsIPV6Enabled": True, "PriceClass": "PriceClass_All",
             "Enabled": True}
 
-    def everything(self, search_host: str) -> None:
+    def everything(self, search_host: str | None) -> None:
+        if not self.static and not search_host:
+            raise ValueError("A book needs a search host")
         zone = self.zone()
         cert = self.certificate(zone)
         self.bucket()
         self.pages_function(self.gate())
-        self.search_function()
+        if not self.static:
+            self.search_function()
         there = self.distribution(cert, search_host)
         if zone and there:
             for name in (self.domain, self.www):

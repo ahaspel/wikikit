@@ -18,7 +18,7 @@ import re
 from wikikit.wikitext import template_end
 
 from wikikit.wikitext import split_top_pipes
-from wikikit.pipeline.stages.elements._list import ListRow
+from wikikit.pipeline.stages.elements._list import ListRow, stated_number
 
 _OL_OPEN = re.compile(r"\{\{\s*ordered\s+list\b", re.IGNORECASE)
 _TYPE_ARG = re.compile(r"^\s*type\s*=\s*([\w-]+)\s*$", re.IGNORECASE)
@@ -69,6 +69,28 @@ def _walk(block: str, depth: int, out: "list[ListRow]") -> None:
             _walk(nested, depth + 1, out)
 
 
+#: `{{*!/s}}` opens the list with its first item (`{{*!/s|2}}`: at 2);
+#: `{{*!/i}}` is the next item, `{{*!/spage|4}}` the next where it is a page's
+#: first; `{{*!/c|2}}` says item 2 runs on from the page before — it already does.
+_PAGED_MARK = re.compile(r"\{\{\s*\*!/(s|i|c|spage|e)\s*(?:\|\s*(\d+)?[^{}]*)?\}\}", re.IGNORECASE)
+
+
+def paged_items(raw: str) -> list[ListRow]:
+    """The rows of a `{{*!/s}}…{{*!/e}}` list."""
+    texts, first = [""], 0
+    at = 0
+    for m in _PAGED_MARK.finditer(raw):
+        texts[-1] += raw[at:m.start()]
+        at = m.end()
+        if m[1].lower() == "s":
+            first = int(m[2] or 0)
+        elif m[1].lower() in ("i", "spage"):
+            texts.append("")
+    texts[-1] += raw[at:]
+    rows = [ListRow(1, text.strip()) for text in texts if text.strip()]
+    return [rows[0]._replace(number=first), *rows[1:]] if rows else []
+
+
 # ── HTML-list form: `<ol style="list-style-type:…"><li>…</li>…</ol>` ──────────
 #
 # The HTML twin of `{{ordered list}}` (GEOLOGY's A/B/C sections, ALBUMIN's
@@ -80,6 +102,7 @@ _HTML_LIST_OPEN = re.compile(r"<\s*(ol|ul)\b([^>]*)>", re.IGNORECASE)
 _HTML_LIST_CLOSE = re.compile(r"</\s*(?:ol|ul)\s*>", re.IGNORECASE)
 _LI_OPEN = re.compile(r"<\s*li\b[^>]*>", re.IGNORECASE)
 _LI_CLOSE_RE = re.compile(r"</\s*li\s*>", re.IGNORECASE)
+_START = re.compile(r"\bstart\s*=\s*[\"']?(\d+)", re.IGNORECASE)
 _LIST_STYLE_TYPE = re.compile(r"list-style-type\s*:\s*([\w-]+)", re.IGNORECASE)
 
 
@@ -143,6 +166,8 @@ def _walk_html_list(block: str, depth: int, out: "list[ListRow]") -> None:
     kind = mo.group(1).lower()
     stm = _LIST_STYLE_TYPE.search(mo.group(2))
     ltype = stm.group(1).strip().lower() if stm else ""
+    first = _START.search(mo.group(2))
+    number = int(first[1]) if first else 0       # the first item's, stated on the list
     inner = block[mo.end():]
     last = None                                  # drop the outer close (the LAST list-close)
     for last in _HTML_LIST_CLOSE.finditer(inner):
@@ -151,7 +176,8 @@ def _walk_html_list(block: str, depth: int, out: "list[ListRow]") -> None:
         inner = inner[:last.start()]
     for chunk in _split_top_li(inner):
         m = _LI_OPEN.match(chunk)
-        body = chunk[m.end():] if m else chunk
+        value, body = stated_number(chunk) if m else (0, chunk)
+        number = value or number
         nest_at = None                           # a sublist folded into this item
         i, L = 0, len(body)
         while i < L:
@@ -162,7 +188,8 @@ def _walk_html_list(block: str, depth: int, out: "list[ListRow]") -> None:
         text = body[:nest_at] if nest_at is not None else body
         text = _LI_CLOSE_RE.sub("", text).strip()
         if text:
-            out.append(ListRow(depth, text, kind, ltype))
+            out.append(ListRow(depth, text, kind, ltype, number))
+            number = 0
         if nest_at is not None:
             _walk_html_list(body[nest_at:_html_list_end(body, nest_at)],
                             depth + 1, out)
