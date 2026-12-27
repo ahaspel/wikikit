@@ -756,6 +756,8 @@ def build_edition(output: Path, *, sample=True, native_search=False):
             aliases[title].add(stem)
             # Do not require the reader's optional ignore-diacritics setting.
             aliases[normalize_xref_target(fold_accents(title))].add(stem)
+            for known in a.get("known_as") or []:      # "Livy", for LIVIUS
+                aliases[known["name"]].add(stem)
             try:
                 body = render_article(a, target="epub", epub_bundled=policy)
                 body = bundle_body(body, resources, source_assets, sample=sample)

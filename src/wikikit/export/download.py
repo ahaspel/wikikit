@@ -24,6 +24,7 @@ import tarfile
 from datetime import datetime, timezone
 from pathlib import Path
 
+from wikikit.known_as import known_names
 from wikikit.corpora import brand, current_corpus
 from wikikit.export.markdown import body_to_markdown
 from wikikit.markers import IMG_PARTS_RE, markers_to_text
@@ -127,7 +128,8 @@ def build_download(articles_dir: str | None = None,
         (out / "topics.json").write_text(
             json.dumps(topic_nodes, ensure_ascii=False, indent=1), encoding="utf-8")
     absent = {k for k, has in (("categories", book.topics),
-                               ("contributors", book.bind_contributors)) if not has}
+                               ("contributors", book.bind_contributors),
+                               ("known_as", bool(known_names(book)))) if not has}
 
     roster: dict[str, dict] = {}          # initials → {name, credentials, bio, articles}
     n_arts = n_edges = 0
@@ -172,6 +174,7 @@ def build_download(articles_dir: str | None = None,
             record = {
                 "id": aid,
                 "title": d.get("title"),
+                "known_as": [{"name": k["name"], "section": k.get("section")} for k in d.get("known_as") or []],
                 "type": d.get("article_type"),
                 "volume": d.get("volume"),
                 "page_start": d.get("page_start"),

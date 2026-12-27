@@ -863,16 +863,28 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
     with_search = target != "kindle"
     # Plain articles only (user: plate pages OUT of search — a "plate" query
     # was a wall of captions); plates stay reachable from their articles.
-    rows = [[_title_text(meta[s]["title"]),
-             f"{anchor_map[pack.article_anchor(s)]}#{pack.article_anchor(s)}"]
-            for s in spine_stems
-            if meta[s]["article_type"] == "article"] if with_search else []
+    # A row is [shown, href], and for a name the reader knows the article by
+    # (`known_as`) also [the name, the row of its article]: "Livius (Livy)", opening
+    # at the part that is he.
+    rows, named = [], {}
+    for s in spine_stems if with_search else []:
+        if meta[s]["article_type"] != "article":
+            continue
+        title, anchor = _title_text(meta[s]["title"]), pack.article_anchor(s)
+        at = len(rows)
+        rows.append([title, f"{anchor_map[anchor]}#{anchor}"])
+        for known in load(s).get("known_as") or []:
+            part = f"{anchor}-section-{known['section']}" if known.get("section") else anchor
+            if part not in anchor_map:
+                part = anchor
+            rows.append([f"{title} ({known['name']})", f"{anchor_map[part]}#{part}", known["name"], at])
+            named.setdefault(s, []).append(known["name"])
     data_js = json.dumps(rows, ensure_ascii=False).replace("]]>", "]]\\u003e")
     search_script = (
         "\n//<![CDATA[\n"
         f"var DATA={data_js};\n"
         'function fold(s){return String(s||"").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").replace(/æ/g,"ae").replace(/œ/g,"oe");}\n'
-        "var F=DATA.map(function(r){return fold(r[0]);});\n"
+        "var F=DATA.map(function(r){return fold(r[2]||r[0]);});\n"
         "var W=F.map(function(t){return t.split(/[\\s,.'\\u2019()\\-]+/).filter(Boolean);});\n"
         # Single-token queries keep the site's exact tiers; multi-token queries go
         # token-set: every query word must match a title word (whole-word, else
@@ -900,9 +912,11 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         " var qt=q.split(/[\\s,.'\\u2019()\\-]+/).filter(Boolean);\n"
         " var hits=[];\n"
         " for(var i=0;i<DATA.length;i++){var r=rank(F[i],W[i],q,qt);"
-        "if(r<5)hits.push([r,DATA[i][0],DATA[i][1]]);}\n"
+        "if(r<5)hits.push([r,DATA[i][0],DATA[i][1],DATA[i].length>2?DATA[i][3]:i]);}\n"
         " hits.sort(function(a,b){return a[0]-b[0]||a[1].length-b[1].length"
         "||(a[1]<b[1]?-1:a[1]>b[1]?1:0);});\n"
+        # an article once, by whichever of its title and its names fits best
+        " var seen={};hits=hits.filter(function(h){if(seen[h[3]])return false;seen[h[3]]=1;return true;});\n"
         ' var html="";\n'
         " for(var j=0;j<Math.min(hits.length,100);j++)"
         "html+='<li><a href=\"'+hits[j][2]+'\">'+esc(hits[j][1])+'</a></li>';\n"
@@ -977,6 +991,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
         # `fetch` lives inside `createSearchClient`'s closure and never runs.
         with open(os.path.join(oebps, "search-api.js"), "wb") as f:
             f.write(site_page("search-api.js"))
+        fts_names = {i: named[s] for i, s in enumerate(fts_docs) if s in named}
         log(f"fts: {len(fts_docs)} docs, {len(coll.by_term):,} terms, "
             f"asset {len(asset)/1e6:.1f}MB")
         ft_script = (
@@ -1023,6 +1038,7 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
             # then term coverage, then title.  Strictly more information than
             # either arrangement alone.
             " var TR=(window.BritannicaSearch||{}).titleRank;\n"
+            f" var NAMES={json.dumps(fts_names, ensure_ascii=False)};\n"
             " var terms=r.terms||[];\n"
             " var hits=[];\n"
             " for(var i=0;i<r.docs.length;i++){\n"
@@ -1030,7 +1046,10 @@ def build_epub(stems, out_path, *, title, ident, target="epub", articles_dir=ART
             "  var cover=0;\n"
             "  for(var k=0;k<terms.length;k++)if(tf.indexOf(terms[k])!==-1)cover++;\n"
             "  var rank=TR?TR(d[0],q):(cover?2:5);\n"
-            "  hits.push([rank,-cover,d[0],d[1],d]);\n"
+            '  var shown=d[0];\n'
+            "  (NAMES[r.docs[i]]||[]).forEach(function(n){var k=TR?TR(n,q):5;"
+            "if(k<rank){rank=k;shown=d[0]+' ('+n+')';}});\n"
+            "  hits.push([rank,-cover,shown,d[1],d]);\n"
             " }\n"
             " hits.sort(function(a,b){return a[0]-b[0]||a[1]-b[1]||"
             "(a[2]<b[2]?-1:a[2]>b[2]?1:0);});\n"
