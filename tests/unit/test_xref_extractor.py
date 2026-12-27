@@ -318,3 +318,30 @@ def test_a_jump_or_address_is_judged_by_its_parts(target) -> None:
 @pytest.mark.parametrize("target", ["#", "Ds#Egyptian", "the#History"])
 def test_an_implausible_name_before_the_heading_is_still_rejected(target) -> None:
     assert extract_xrefs(f"«LN:{target}|x«/LN»") == []
+
+
+@pytest.mark.parametrize("target", [
+    "Ea", "Bel", "Eu", "D", "Hiero I.", "the Alhambra", "Spanish-American War of 1898"])
+def test_a_transcribers_link_that_looks_like_noise_is_still_read(target) -> None:
+    """Refused unread, these were dropped though each is an article's title; they
+    are marked, and bind to a title entire or not at all."""
+    (got,) = extract_xrefs(f"«LN:{target}|{target}«/LN»")
+    assert got["titled"] is True
+
+
+def test_an_ordinary_link_is_not_held_to_the_title() -> None:
+    (got,) = extract_xrefs("«LN:Aristotle|the Stagirite«/LN»")
+    assert "titled" not in got
+
+
+@pytest.mark.parametrize("target", ["d.", "s.", "° N.", "£"])
+def test_a_sign_or_an_abbreviation_is_no_letters_title(target) -> None:
+    assert extract_xrefs(f"«LN:{target}|{target}«/LN»") == []
+
+
+def test_a_cue_inside_a_link_stamps_nothing() -> None:
+    from wikikit.pipeline.stages.elements import ElementContext, process_elements
+    out = process_elements(
+        "by {{EB1911 lkpl|Grant, James Augustus|J. A. Grant («I»q.v.«/I»),}} bent",
+        ElementContext(volume=19))
+    assert out == "by «LN:Grant, James Augustus|J. A. Grant («I»q.v.«/I»),«/LN» bent"

@@ -266,6 +266,15 @@ def iter_ln_markers(text: str) -> "_Iterator[LnMarker]":
         yield LnMarker(m.group(1), target, display, m.start(), i)
 
 
+_UNBAKED_RE = _re.compile(r"«(?:LN|EB9)\[\w+\]:[^«|]{0,40}")
+
+
+def unbaked_references(text: str) -> list[str]:
+    """The references in a shipped body that still carry their `[kind]`: the bake
+    consumes it, so one that is left was never resolved."""
+    return _UNBAKED_RE.findall(text)
+
+
 _AL_OPEN = "«AL:"
 _AL_CLOSE = "«/AL»"
 

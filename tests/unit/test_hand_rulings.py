@@ -40,3 +40,22 @@ def test_a_ruling_for_one_article_stays_in_it(resolver) -> None:
 def test_the_articles_own_ruling_is_met_before_the_general_one(resolver) -> None:
     ask = lambda fn: resolver.adjudicated("William of Orange", self_fn=fn, window=True)[0]
     assert (ask("spain.json"), ask("england.json")) == ("silent.json", "third.json")
+
+
+def test_a_windows_last_word_may_be_a_plural_of_the_title(resolver) -> None:
+    resolver.title_by_fn = {"h": "HORNFELS", "n": "NITRIC ACID"}
+    assert resolver._holds_last_word("KNOWN AS HORNFELSES", "h")
+    assert not resolver._holds_last_word("NITRIC ACID OXIDIZES IT", "n")
+
+
+@pytest.mark.parametrize("window, cut, linked", [
+    ("the so-called sea-serpents", "SEA SERPENTS", "sea-serpents"),
+    ("M. Saint-Marc-Girardin in the", "MARC GIRARDIN", "Saint-Marc-Girardin"),
+    ("the X-Ray Treatment", "RAY TREATMENT", "X-Ray Treatment"),
+    ("in 1876—Joseph Glanvill", "JOSEPH GLANVILL", "Joseph Glanvill"),
+    ("the victory of Geoffrey Martel", "GEOFFREY MARTEL", "Geoffrey Martel"),
+])
+def test_the_link_covers_the_name_and_only_the_name(window, cut, linked) -> None:
+    from wikikit.export.article_json import _cut_span
+    a, b = _cut_span(window, cut)
+    assert window[a:b] == linked

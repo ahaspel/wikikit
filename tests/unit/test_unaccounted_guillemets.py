@@ -61,3 +61,9 @@ def test_source_mojibake_is_reported_too():
     """`Â«` is Wikisource's, but this function does not adjudicate — it reports
     every unaccounted guillemet and lets the source comparison decide."""
     assert sigs("absorption through thÂ« lymph") == ["lym"]
+
+
+def test_a_reference_left_unbaked_is_seen() -> None:
+    from wikikit.markers import unbaked_references
+    assert unbaked_references("by «LN:g.json|Grant|J. A. «LN[w]:Grant|Grant«/LN»,«/LN»") == ["«LN[w]:Grant"]
+    assert unbaked_references("by «LN:g.json|Grant|J. A. Grant«/LN»") == []

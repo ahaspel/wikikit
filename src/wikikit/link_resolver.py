@@ -1218,10 +1218,19 @@ class LinkResolver:
                     return fn_b, sect_b, self._grow_cut(cut_b, name, fn_b)
         return None, None, None
 
+    def resolve_titled(self, target: str, *, prose: str = "", self_fn: str = None):
+        """A link whose target does not look like a reference (`titled`, from the
+        extractor): the article whose title it is, entire -> ``(filename, None)``,
+        else ``(None, None)``."""
+        if "/" in target or ":" in target:         # a page of some other work
+            return None, None
+        r = self._xref_pass(target, prose, self_fn, ("exact",))
+        return (None, None) if r is _SELF or not r else (r[0], None)
+
     def _holds_last_word(self, cut: str, fn: str) -> bool:
         """Is the last word of a window cut, a plural or not, one of the bound
-        title's?"""
-        stem = lambda w: fold_accents(w).lower().rstrip("s")
+        title's?  ("hornfelses" is HORNFELS.)"""
+        stem = lambda w: re.sub(r"(?:(?<=s)es|s+)$", "", fold_accents(w).lower()).rstrip("s")
         last = next((w for w in map(stem, reversed(re.findall(r"\w+", cut))) if w), "")
         return last in {stem(w) for w in re.findall(r"\w+", self.title_by_fn.get(fn, ""))}
 

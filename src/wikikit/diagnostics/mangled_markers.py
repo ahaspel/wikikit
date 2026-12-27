@@ -45,7 +45,7 @@ from pathlib import Path
 
 sys.stdout.reconfigure(encoding="utf-8")
 from wikikit.export.corpus import NON_ARTICLE               # noqa: E402
-from wikikit.markers import unaccounted_guillemets          # noqa: E402
+from wikikit.markers import unaccounted_guillemets, unbaked_references  # noqa: E402
 from wikikit.outputs import outputs_for                     # noqa: E402
 from wikikit.render.leaks import mask_math                  # noqa: E402
 
@@ -98,6 +98,13 @@ def scan(path):
         hits = unaccounted_guillemets(_comparable(text, fmt))
         if hits:
             found.setdefault(where, []).extend(hits)
+    # A reference still carrying its `[kind]` was never baked: the resolver reads
+    # the marker a link encloses as the outer one's, and NILE printed "J. A.
+    # «LN[w]:Grant|Grant" inside its link to Grant (2026-12-27).  Well formed, so
+    # nothing above can see it.
+    unbaked = [("unbaked reference", s) for s in unbaked_references(d.get("body") or "")]
+    if unbaked:
+        found.setdefault("body", []).extend(unbaked)
     if not found:
         return None
     return (d.get("id"), d.get("stable_id") or os.path.basename(path)[:-5],

@@ -812,6 +812,12 @@ def _xrefs_from_body(body, article_id, resolver, fn_to_id=None, self_fn=None):
             section = None
             if fn == self_fn:
                 fn = None
+        elif m.get("titled"):
+            fn, section = resolver.resolve_titled(
+                m["normalized_target"], self_fn=self_fn,
+                prose=prose_window(body, m["surface_text"]))
+            if fn is None:                  # noise, as the extractor took it for
+                continue
         elif m["xref_type"] == "author":
             # A PERSON, not an article title — its own tier.
             fn = resolver.resolve_person(
@@ -895,6 +901,34 @@ def xref_panel_entries(xrefs, session):
     return out
 
 
+_WORD_EDGE = re.compile(r"[\s‒–—]")
+
+
+def _cut_span(display: str, cut: str):
+    """Char span of the bound cut inside the stamped window — token-wise,
+    case-folded, punctuation-tolerant (the cut is the NORMALIZED form).
+    None when the tokens can't be located."""
+    # A hyphen parts words here as it does in the normalized form: "SEA
+    # SERPENTS" was not found in "sea-serpents", and the whole window linked.
+    dtoks = list(re.finditer(r"[^\s‐‑‒–—-]+", display))
+    cw = [f for f in (_fold_name(w) for w in cut.split()) if f]
+    dw = [_fold_name(t.group(0)) for t in dtoks]
+    k = len(cw)
+    if not cw or k > len(dw):
+        return None
+    for i in range(len(dw) - k + 1):
+        if dw[i:i + k] == cw:
+            # A name is linked whole: "Saint-Marc-Girardin" bound by MARC
+            # GIRARDIN, "X-Ray Treatment" by RAY TREATMENT.
+            s, e = dtoks[i].start(), dtoks[i + k - 1].end()
+            while s and not _WORD_EDGE.match(display[s - 1]):
+                s -= 1
+            while e < len(display) and not _WORD_EDGE.match(display[e]):
+                e += 1
+            return s, e
+    return None
+
+
 def _link_xrefs_in_body(body, xrefs, self_stable_id, session,
                         global_title_to_filename):
     """The body-linking half of the xref decorator, lifted out of
@@ -924,21 +958,6 @@ def _link_xrefs_in_body(body, xrefs, self_stable_id, session,
     # then «EB9», then the prose wraps LAST; every 3-part marker is created strictly
     # after `_resolve_link` has finished.  (A regex guard forbidding `|` in the display
     # can't work — a legit 2-part display can hold a `|` from an inline `{{IMG:…|…}}`.)
-    def _cut_span(display: str, cut: str):
-        """Char span of the bound cut inside the stamped window — token-wise,
-        case-folded, punctuation-tolerant (the cut is the NORMALIZED form).
-        None when the tokens can't be located."""
-        dtoks = list(re.finditer(r"\S+", display))
-        cw = [f for f in (_fold_name(w) for w in cut.split()) if f]
-        dw = [_fold_name(t.group(0)) for t in dtoks]
-        k = len(cw)
-        if not cw or k > len(dw):
-            return None
-        for i in range(len(dw) - k + 1):
-            if dw[i:i + k] == cw:
-                return dtoks[i].start(), dtoks[i + k - 1].end()
-        return None
-
     # `sec` (a printed heading, a section of the name before it) is ours too:
     # unbound, it is prose, never a Wikisource page.
     _WINDOW_KINDS = ("w", "see", "see_also", "sec", "cite")

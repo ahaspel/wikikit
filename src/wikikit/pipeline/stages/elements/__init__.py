@@ -416,6 +416,11 @@ def _produce_body(raw, inner, context, inner_registry):
     # space.  Nothing raw leaks; the render sees only «BR» / «P» / spaces.
     out = _dehyphenate(re.sub(r"\n{2,}", "«P»", raw))
     sep = "«BR»" if context.parent_label in ("POEM", "PPOEM") else " "
+    from wikikit.pipeline.stages.elements._link import _LINK_LABELS
+    if context.parent_label in _LINK_LABELS:
+        # Inside a link the reference is made already, its cue with it: NILE's
+        # "{{lkpl|Grant, James Augustus|J. A. Grant (''q.v.''),}}".
+        return out.replace("\n", sep)
     before = getattr(context, "prev_marker", "") or ""
     return _stamp_section_headings(
         _stamp_see_windows(_stamp_qv_windows(out.replace("\n", sep), before)), before)

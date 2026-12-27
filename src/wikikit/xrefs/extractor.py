@@ -80,7 +80,7 @@ def extract_xrefs(text: str) -> list[dict[str, str]]:
                                                  # appeared as a link xref.
 
     def _add(surface: str, target: str, xref_type: str, display: str,
-             window: bool = False) -> None:
+             window: bool = False, titled: bool = False) -> None:
         normalized = normalize_xref_target(target)
         if not normalized:
             return
@@ -100,6 +100,8 @@ def extract_xrefs(text: str) -> list[dict[str, str]]:
         }
         if window:
             rec["window"] = True
+        if titled:
+            rec["titled"] = True
         results.append(rec)
 
     # Link markers are implicit cross-references, read through THE «LN» reader
@@ -129,8 +131,17 @@ def extract_xrefs(text: str) -> list[dict[str, str]]:
             # A printed heading after a name, `Name#Heading`: a section of what
             # the name binds, and nothing else (`_xrefs_from_body`).
             _add(surface, target, "section", m.display)
-        elif _is_plausible_target(target):
-            _add(surface, target, "link", m.display)
+        else:
+            # A transcriber's own link.  One the test above takes for noise is
+            # noise only if no article is called that: "Ea", "Bel", "Eu", "Hiero
+            # I.", "Spanish-American War of 1898" are titles, and refused unread
+            # they were the only references on their pages to print unlinked
+            # (2026-12-27).  Those bind to a title entire, or not at all.
+            # An abbreviation or a sign is no letter's title: "d." (pence) is not D.
+            read = _is_plausible_target(target)
+            if read or "#" not in target and (
+                    target.isalpha() or len(target) > 2 and target[0].isalnum()):
+                _add(surface, target, "link", m.display, titled=not read)
 
     # «AL» is the surviving [[Author:…]] marker — 5.4 resolves the contributor
     # SIGNOFFS and leaves the rest for us.  Its target names a PERSON, not an
