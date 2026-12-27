@@ -6,7 +6,6 @@ import dataclasses
 import pytest
 
 import wikikit.corpora as corpora
-import wikikit.pipeline.stages.elements as E
 from fixture_book import BARE
 from wikikit.export.sections import detect_sections
 from wikikit.link_resolver import LinkResolver
@@ -44,12 +43,6 @@ def test_a_book_without_the_hooks_is_untouched(monkeypatch):
     monkeypatch.setattr(corpora, "current_corpus", lambda: BARE)
     assert stamp_cited_names("Vid. Leda.") == "Vid. Leda."
     assert stamp_article_parts("—II. A king") == "—II. A king"
-    assert "«LN[see]" in E._stamp_see_windows("see Leda and")
-
-
-def test_its_see_and_compare_are_then_prose(monkeypatch):
-    _reading(monkeypatch, cited_names=lambda t: [], cite_index=lambda rows: None)
-    assert E._stamp_see_windows("see Fabricius and") == "see Fabricius and"
 
 
 def test_a_numbered_part_is_a_target_and_not_a_heading(monkeypatch):

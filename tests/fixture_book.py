@@ -13,6 +13,7 @@ naming a real book's internals.
 import dataclasses
 
 from wikikit.corpora import Corpus
+from wikikit.xrefs.cues import after, before
 
 BARE = Corpus(
     key="fixture",
@@ -23,6 +24,10 @@ BARE = Corpus(
     derived_dir="data/fixture/derived",
     images_dir="data/fixture/images",
     site="https://fixture.example",
+    reference_cues=(*before("(q.v.)"),
+                    *after("see", "see also", "cf.", "compare"),
+                    *after("q.v.", "q.v. under", "the article", "treated under",
+                           "discussed in", small_caps=True)),
 )
 
 #: The same book published under a path of its host, as the DNB is.

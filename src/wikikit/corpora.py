@@ -33,6 +33,8 @@ from typing import Callable
 
 from wikikit.settings import settings
 
+from wikikit.xrefs.cues import ReferenceCue
+
 
 
 # --- the book's data files ----------------------------------------------------
@@ -162,6 +164,10 @@ class Corpus:
     #: not by its title: for a book with no `<section>` names whose titles are
     #: still being proofread, so that correcting one moves no address.
     addresses_by_place: bool = False
+    #: THE MARKS OF A CROSS-REFERENCE in this book ("(q.v.)", "see"), as it
+    #: prints them, each with the side its article's name stands on
+    #: (`xrefs.cues`).  None listed: no words of the text make a reference.
+    reference_cues: tuple[ReferenceCue, ...] = ()
     #: THE BOOK'S OWN CROSS-REFERENCES, where it states them in a form of its
     #: own (Anthon's "(''Vid.'' Leda.)") rather than EB1911's "see" / "q.v.".
     #: ``cited_names(body)`` -> the (start, end) spans of the names cited in an
@@ -171,8 +177,8 @@ class Corpus:
     #: ``cite_index(rows)`` takes the article index (index.json's rows) and
     #: returns ``find(name, self_filename)`` -> what a cited name means: a
     #: filename, or (filename, part) — the link lands on that part where the
-    #: article has it, else on the article — or None: it stays plain text.  A
-    #: book with these reads no "see" or "compare" as a reference.  Both or neither.
+    #: article has it, else on the article — or None: it stays plain text.
+    #: Both or neither.
     cited_names: Callable[[str], list] | None = None
     cite_index: Callable[[list], Callable[[str, str], str | tuple | None]] | None = None
     #: THE PARTS OF AN ARTICLE the book numbers in its running text (Anthon's

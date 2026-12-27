@@ -29,7 +29,9 @@ from wikikit.pipeline.stages.elements._dual_line import _process_dual_line
 from wikikit.pipeline.stages.elements._link import (
     _LINK_LABELS, _link_display,
     _wrap_article_link, _wrap_target_first, _wrap_cross_work, _wrap_selfref,
-    _wrap_author_link, _wrap_fragment_link, _wrap_wikilink, ln_marker)
+    _wrap_author_link, _wrap_fragment_link, _wrap_wikilink)
+from wikikit.pipeline.stages.elements._references import (
+    stamp_references, stamp_small_caps_name)
 from wikikit.pipeline.stages.elements._contributor import (
     _process_contributor_footer)
 from wikikit.pipeline.stages.elements._spacer import process_spacer
@@ -422,190 +424,7 @@ def _produce_body(raw, inner, context, inner_registry):
         # "{{lkpl|Grant, James Augustus|J. A. Grant (''q.v.''),}}".
         return out.replace("\n", sep)
     before = getattr(context, "prev_marker", "") or ""
-    return _stamp_section_headings(
-        _stamp_see_windows(_stamp_qv_windows(out.replace("\n", sep), before)), before)
-
-
-# A `(q.v.)` site: EB's own cue that the preceding words name an EB article.
-# The producer stamps the TOTAL prose window back to the nearest boundary —
-# a marker, an element placeholder, clause punctuation, a pipe — as an
-# UNASSERTED-extent reference `«LN[w]:window|window«/LN»`; the 5.4 resolver
-# picks the extent against the title index (suffix cuts, tier-major) and the
-# bake splits the display there.  Recognition is DUMB and local: find the
-# literal token, grab the span.  No capitalization walk, no stop-word list —
-# extent selection is disambiguation and lives in the resolver
-# ([[feedback_fill_dumb_fish_smart]]; J7 of docs/sweeper_removal.md).
-# A `(q.v.)` directly after a link («/LN» is a boundary char) gets no stamp —
-# a linked reference is already asserted, and the cue is just prose.
-#
-# ITALICS ARE THE BOOK'S DRESS, not part of the reference: the cue is found
-# set "(q.v.)", "(''q.v.'')", "(''q.v''.)" or "''(q.v.)''", and the name before
-# it plain or in italics ("''Landsknechte'' (''q.v.'')", stamped inside them).
-# Requiring the plain cue left every proofread page's references unlinked where
-# Wikisource had not linked them (SCEPTICISM's Joseph Glanvill, 2026-12-26).
-#
-# The cue is found first and the window read back from it: a pattern that
-# opens with the window tries 80 characters at every place in the book.
-_QV_CUE_RE = re.compile(
-    r"(?:«/I»)?\s*(?:«I»)?\((?:«I»)?q\.\s?v(?:\.«/I»|«/I»\.|\.)\)(?:«/I»)?")
-_QV_WINDOW_RE = re.compile(r"[^«»\x01\x03|.;:!?()\n]{1,80}\Z")
-# AFTER A LINK the reference is already made, and what stands between it and the
-# cue belongs to it: "«LN…»acid«/LN»s (q.v.)", "«LN…»Lapp«/LN» tribe", "«LN…»Raymund
-# «/LN» of Antioch", "«LN…»René«/LN», duke of Lorraine".  Stamped, those bound S,
-# TRIBE, ANTIOCH and LORRAINE.  Only a further name is a reference of its own:
-# "«LN…»Anu«/LN», Bel and Ea (q.v.)", "«LN…»vipers«/LN» and cobras".
-# So does a section named after a colon: "«LN…»Greece«/LN»: ''History'' (q.v.)" is
-# GREECE at its History, not the article HISTORY.
-_QV_LINKED_BEFORE_RE = re.compile(r"«/LN»(?:«/[A-Z]+»)*(?::\s*(?:«I»)?)?\Z")
-_QV_FURTHER_NAME_RE = re.compile(r"\s*(?:and|or)\s|\s*,(?!\s*(?:[\w'’-]+\s+){1,2}of\s)")
-
-
-def _stamp_qv_windows(text: str, prev_marker: str = "") -> str:
-    """`prev_marker`: what stands before this run — a link, as often as not,
-    for a link is an element of its own and the run begins after it."""
-    out, at = [], 0
-    for cue in _QV_CUE_RE.finditer(text):
-        m = _QV_WINDOW_RE.search(text, max(at, cue.start() - 80), cue.start())
-        window = m.group(0).strip() if m else ""
-        if not re.search(r"\w", window):          # nothing to reference
-            continue
-        before = text[at:m.start()] if at else prev_marker + text[:m.start()]
-        if (_QV_LINKED_BEFORE_RE.search(before)
-                and not _QV_FURTHER_NAME_RE.match(m.group(0))):
-            continue
-        start = text.index(window, m.start())
-        end = start + len(window)
-        out += [text[at:start], f"«LN[w]:{window}|{window}«/LN»", text[end:cue.end()]]
-        at = cue.end()
-    return "".join(out) + text[at:]
-
-
-# A see/cf/compare cue: an EDITORIAL pointer whose window runs FORWARD.  Same
-# dumb-total discipline as the (q.v.) stamp — literal cue token, clause-bounded
-# window — with two lexical gates the old extractor's armor is reduced to:
-#   * the window must start with a CAPITAL (every old pattern required it; the
-#     verb "see" in running prose points at lowercase clauses);
-#   * an enumerated window splits into segments on `,` / ` and ` — each
-#     capital-led segment is its own reference ("(See Mechanics and
-#     Hodograph.)" → two stamps).
-# «I» being a boundary char gives the bibliographic gate for free: a cited work
-# is italicized, so "See «I»Geschichte…«/I»" yields an empty window — no stamp.
-# The see stamp runs AFTER the (q.v.) stamp, whose markers are boundaries here.
-# Kind [see] / [see_also] carries the UNTRUSTED abstain-default policy
-# (`resolve_see`: substantial tight match + shared source-topic, else strip).
-_SEE_STAMP_RE = re.compile(
-    r"\b(?P<cue>[Ss]ee\s+also|[Ss]ee|[Cc]f\.|[Cc]ompare)(?P<gap>\s+)"
-    r"(?P<lead>(?:the\s+)?(?:articles?\s+(?:on\s+)?)?)"
-    r"(?P<win>[^«»\x01\x03|.;:!?()\n]{1,80})")
-_SEE_SEG_SPLIT_RE = re.compile(r"(,|\s+and\s+)")
-# A window ending at a period that a chapter or section number follows is a
-# CITATION, its last words an abbreviated author or book: "cf. Herod. vi. 49"
-# (Herodotus, linked to HEROD 17 times), "cf. John vii. 20" (the Gospel, linked
-# to Pope JOHN VII), "cf. Dan. vii. 8", "cf. Eccles. xii. 5" — 2026-11-01.  The
-# window stops at the period, so only what follows it tells; that segment is
-# not a reference.
-_SEE_CITED_AFTER_RE = re.compile(r"\.\s+(?:[ivxlcdm]+\.|\d)")
-# The same cue, ending the LEFT NEIGHBOUR of a small-capitals styler: the book
-# prints a cross-reference's NAME in small capitals ("see {{sc|Hydromechanics}}"),
-# which the walker produces as its own element — so the window above, which
-# sees one text run, never meets the name (131 such on 91 articles went
-# unlinked).  The small-caps producer reads this off `ctx.prev_marker`.
-#
-# The book points at an article with more words than "see": "the article
-# PROJECTION", "treated under ELEMENT", "(q.v. under …)".  A NAME IN SMALL
-# CAPITALS after one of them is the same printed cross-reference — the small
-# capitals are the book's mark, the cue only says which way it points — so
-# these are cues here, and only here: in plain text ("The article was
-# manufactured …") the see-window above keeps to "see" / "cf." / "compare".
-# Of the links Wikisource's editors put on the supplied pages, 42 were such
-# names, behind cues this did not know (2026-10-11).
-_SEE_CUE_BEFORE_RE = re.compile(
-    r"\b(?P<cue>[Ss]ee\s+also|[Ss]ee|[Cc]f\.|[Cc]ompare|q\.\s?v\.(?:\s+under)?"
-    r"|(?:[Tt]he|[Oo]ur)(?=\s+articles?\b)"
-    r"|(?:treated|discussed|described|dealt\s+with|given|considered|noticed|explained|"
-    r"mentioned|further|also|fully)\s+(?:under|in))\s+"
-    r"(?:the\s+)?(?:articles?\s+(?:on\s+)?)?$")
-# An enumeration's separator, and a small-caps name stamped just before it —
-# a semicolon too: "see ARTIODACTYLA; HIPPOPOTAMUS; PECCARY".
-_SEE_ENUM_SEP_RE = re.compile(r"[,;]\s*(?:and\s+|or\s+)?|\s+(?:and|or)\s+")
-_SEE_NAME_STAMPED_RE = re.compile(r"«SC»«LN\[(?P<kind>see|see_also)\]:[^«]*«/LN»«/SC»$")
-
-
-def _book_cites_its_own_way() -> bool:
-    """Does the book state its references in a form of its own
-    (`Corpus.cited_names`)?  Its "see" and "compare" are then prose: they cite
-    authors ("see Fabricius, ''Biblioth. Gr.''" is no Roman consul)."""
-    from wikikit.corpora import current_corpus
-    return current_corpus().cited_names is not None
-
-
-def _stamp_see_windows(text: str) -> str:
-    if _book_cites_its_own_way():
-        return text
-
-    def _stamp(m: re.Match) -> str:
-        win = m.group("win")
-        if not win or not win[:1].isupper():
-            return m.group(0)
-        kind = "see_also" if "also" in m.group("cue").lower() else "see"
-        segs = _SEE_SEG_SPLIT_RE.split(win)
-        cited = _SEE_CITED_AFTER_RE.match(m.string, m.end()) is not None
-        parts = []
-        for i, seg in enumerate(segs):
-            s = seg.strip()
-            if (_SEE_SEG_SPLIT_RE.fullmatch(seg) or len(s) < 3
-                    or not s[:1].isupper() or (cited and i == len(segs) - 1)):
-                parts.append(seg)                  # separator / non-reference
-                continue
-            lead = seg[:len(seg) - len(seg.lstrip())]
-            tail = seg[len(seg.rstrip()):]
-            parts.append(f"{lead}«LN[{kind}]:{s}|{s}«/LN»{tail}")
-        return (m.group("cue") + m.group("gap") + m.group("lead")
-                + "".join(parts))
-    return _SEE_STAMP_RE.sub(_stamp, text)
-
-
-# The book names a SECTION of the article it points at by printing the heading
-# in italics after the name: "see MEXICO: History", "see Ethiopia, The Axumite
-# Kingdom", "Geometry, § Analytical".  Wikisource's editors linked some of these
-# to the section (Spain#History, 197) and most not (438, 2026-11-01), and the
-# SEE stamps above take only the name.  So the heading is stamped too, as a
-# `«LN[sec]:Name#Heading|Heading«/LN»` inside its italics: a section of what
-# the name binds, never a reference of its own — the export binds it only to a
-# heading of that article, else it strips, so a cited book after an author's
-# name ("Migne, Patrologia Latina") stays prose.  The name is a see stamp or a
-# link of the source's, the one before it in this run or the left neighbour
-# (a name in small capitals is its own element); a name the source already
-# linked to a section ("Spain#History") carries its section and is passed.
-_SECT_NAME_RE = re.compile(
-    r"«LN(?:\[(?:see|see_also)\])?:(?P<target>[^|«#]+)\|[^«]*«/LN»(?:«/SC»)?")
-_SECT_NAME_LEFT_RE = re.compile(_SECT_NAME_RE.pattern + "$")
-_SECT_HEAD_RE = re.compile(
-    r"(?P<sep>\s*(?:[:,]\s*(?:§\s*)?|§\s*))«I»(?P<head>[^«»\x01\x03|#]{1,60})«/I»")
-
-
-def _stamp_section_headings(text: str, prev_marker: str = "") -> str:
-    def _head(target: str, at: int):
-        h = _SECT_HEAD_RE.match(text, at)
-        if h is None or not h.group("head")[:1].isupper():
-            return None
-        head = h.group("head")
-        return h, (f"{h.group('sep')}«I»"
-                   + ln_marker(f"{target.strip()}#{head.rstrip(' .')}", head, kind="sec")
-                   + "«/I»")
-    out, i = [], 0
-    left = _SECT_NAME_LEFT_RE.search(prev_marker or "")
-    if left is not None:
-        got = _head(left.group("target"), 0)
-        if got:
-            out.append(got[1])
-            i = got[0].end()
-    for m in _SECT_NAME_RE.finditer(text, i):
-        got = _head(m.group("target"), m.end())
-        if got:
-            out.append(text[i:m.end()] + got[1])
-            i = got[0].end()
-    return "".join(out) + text[i:]
+    return stamp_references(out.replace("\n", sep), before)
 
 
 # A paragraph that is nothing but one placeholder.  The anchoring is this
@@ -1358,35 +1177,6 @@ def _strip_peel(raw):
     return tm.group(1).lower(), inner_raw, param_css
 
 
-def _see_name_in_small_caps(body, spec, ctx):
-    """A cross-reference's name, printed in small capitals after a see/cf./
-    compare cue ("see {{sc|Hydromechanics}}"): stamped as the see window would
-    stamp it, INSIDE the small capitals — the shape the source's own linked
-    ones take ({{sc|{{1911link|X}}}}).  The cue is the left neighbour's
-    (`ctx.prev_marker`); a centred small-caps heading, or content already
-    holding a marker (a link the source made), is left as it is.  Same kind,
-    same untrusted resolve policy as every see stamp."""
-    if ctx is None:
-        return body
-    if _book_cites_its_own_way():
-        return body
-    name = body.strip()
-    if (not spec.get("sc") or spec.get("ctr") or not name[:1].isalpha()
-            or "«" in name or "\x01" in name or len(name) > 80):
-        return body
-    m = _SEE_CUE_BEFORE_RE.search(ctx.prev_marker or "")
-    if m is not None:
-        kind = "see_also" if "also" in m.group("cue").lower() else "see"
-    else:
-        # a later name of an enumeration: the left neighbour only a separator,
-        # the sibling before it a name this stamped ("see A, B and C")
-        before = _SEE_NAME_STAMPED_RE.search(ctx.prev2_marker or "")
-        if before is None or not _SEE_ENUM_SEP_RE.fullmatch(ctx.prev_marker or ""):
-            return body
-        kind = before.group("kind")
-    return f"«LN[{kind}]:{name}|{name}«/LN»"
-
-
 def _wrap_strip(raw, body, ctx):
     """STRIP wrap (a `_PR_WRAP` row): the template-form styler `{{center|…}}` / `{{block center|…}}`
     / `{{Fine block|…}}` / `{{csc|…}}` / ….  Style ⊥ content.  The peel already gave `body` the
@@ -1400,7 +1190,7 @@ def _wrap_strip(raw, body, ctx):
         name = re.match(r"\{\{\s*([^|{}]+?)\s*\}\}", raw).group(1).strip().lower()
         param_css = []
     spec = _TEMPLATE_STYLE_WRAPPERS[name]
-    body = _see_name_in_small_caps(body, spec, ctx)
+    body = stamp_small_caps_name(body, spec, ctx)
     css = ";".join(c for c in [spec.get("css", ""), *param_css] if c)
     # A carried param on a tag-less script wrapper ({{Hebrew}} = {}) decorates an
     # inline glyph → SPAN, not the block DIV default.

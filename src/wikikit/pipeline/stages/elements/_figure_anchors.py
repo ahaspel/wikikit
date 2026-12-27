@@ -35,7 +35,7 @@ import re
 
 from wikikit.export.sections import section_key
 from wikikit.markers import IMG_PARTS_RE, strip_marker_tokens
-from wikikit.pipeline.stages.elements import _SECT_NAME_RE
+from wikikit.pipeline.stages.elements._references import _SECT_NAME_RE
 from wikikit.pipeline.stages.elements._anchor import anchor_marker
 from wikikit.pipeline.stages.elements._link import ln_marker
 from wikikit.util.strings import anchor_slug

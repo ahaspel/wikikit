@@ -70,7 +70,7 @@ def test_only_the_cited_segment_of_an_enumeration_goes() -> None:
 # --- q.v.: producer-stamped windows (J7 slice 1) ---
 #
 # Prose q.v. recognition moved OUT of this extractor into the body producer:
-# `_stamp_qv_windows` stamps the TOTAL clause window as `«LN[w]:…»` (an
+# `stamp_names_before` stamps the TOTAL clause window as `«LN[w]:…»` (an
 # UNASSERTED extent), the extractor reads the marker off the stream with a
 # `window` flag, and the RESOLVER picks the extent by suffix cuts against the
 # title index (GEBER out of "celebrated in Latin alchemy as Geber").  These
@@ -79,9 +79,9 @@ def test_only_the_cited_segment_of_an_enumeration_goes() -> None:
 
 def _stamped(text: str):
     """Producer stamps (q.v. then see, the _produce_body order) → extract."""
-    from wikikit.pipeline.stages.elements import (
-        _stamp_qv_windows, _stamp_see_windows)
-    return extract_xrefs(_stamp_see_windows(_stamp_qv_windows(text)))
+    from wikikit.pipeline.stages.elements._references import (
+        stamp_names_after, stamp_names_before)
+    return extract_xrefs(stamp_names_after(stamp_names_before(text)))
 
 
 def test_qv_window_is_stamped_and_extracted() -> None:
@@ -131,8 +131,8 @@ def test_multiple_qv_windows() -> None:
 ])
 def test_qv_is_a_reference_however_it_is_set(text, stamped) -> None:
     """Italics on the cue, or on the name before it, are dress: it links alike."""
-    from wikikit.pipeline.stages.elements import _stamp_qv_windows
-    assert _stamp_qv_windows(text) == stamped
+    from wikikit.pipeline.stages.elements._references import stamp_names_before
+    assert stamp_names_before(text) == stamped
 
 
 @pytest.mark.parametrize("text", [
@@ -148,17 +148,17 @@ def test_qv_is_a_reference_however_it_is_set(text, stamped) -> None:
     "«LN:Greece|Greece«/LN»: History (q.v.)",
 ])
 def test_qv_after_a_link_and_its_own_words_gets_no_stamp(text) -> None:
-    from wikikit.pipeline.stages.elements import _stamp_qv_windows
-    assert _stamp_qv_windows(text) == text
+    from wikikit.pipeline.stages.elements._references import stamp_names_before
+    assert stamp_names_before(text) == text
 
 
 def test_a_link_is_known_across_the_edge_of_its_run() -> None:
     """The page being built holds a link as an element beside the text run."""
-    from wikikit.pipeline.stages.elements import _stamp_qv_windows
+    from wikikit.pipeline.stages.elements._references import stamp_names_before
     link, run = "«LN:Acid|acid«/LN»", "s («I»q.v.«/I»), and Plato (q.v.)"
-    assert _stamp_qv_windows(run, link) == (
+    assert stamp_names_before(run, link) == (
         "s («I»q.v.«/I»)«LN[w]:, and Plato|, and Plato«/LN» (q.v.)")
-    assert _stamp_qv_windows("«/I» tribe (q.v.)", "«I»" + link) == "«/I» tribe (q.v.)"
+    assert stamp_names_before("«/I» tribe (q.v.)", "«I»" + link) == "«/I» tribe (q.v.)"
 
 
 def test_qv_after_a_link_and_a_further_name_is_that_name() -> None:
@@ -168,10 +168,10 @@ def test_qv_after_a_link_and_a_further_name_is_that_name() -> None:
 
 def test_qv_after_link_gets_no_stamp() -> None:
     """A linked reference is already asserted — the cue is just prose."""
-    from wikikit.pipeline.stages.elements import _stamp_qv_windows
+    from wikikit.pipeline.stages.elements._references import stamp_names_before
     text = "see «LN:Geber|Geber«/LN» (q.v.) for details"
-    assert _stamp_qv_windows(text) == text
-    results = extract_xrefs(_stamp_qv_windows(text))
+    assert stamp_names_before(text) == text
+    results = extract_xrefs(stamp_names_before(text))
     assert len(results) == 1
     assert results[0]["xref_type"] == "link"
     assert results[0].get("window") is None
