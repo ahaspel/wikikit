@@ -4,7 +4,7 @@
 
 A served name is either an ENGINE page (`pages/`, its `@@name@@` tokens filled
 from the book's profile; a binary file there, a font, copied verbatim) or a
-file in the book's `site_dir`, copied verbatim.
+file in the book's `site_dir`, copied verbatim but for the library's imprint.
 The two sets may not overlap: a book page shadowing an engine page would be a
 fork of the viewer, not a customisation of it.
 """
@@ -38,6 +38,13 @@ FACE = "face.css"
 #: The engine pages whose `@@name@@` tokens are filled; any other engine file
 #: (the Greek face's fonts and their licence) is served as it is.
 FILLED = frozenset({".html", ".js"})
+
+#: The library every book belongs to: a book's own page says `<!-- imprint -->`
+#: where the line is to stand (its home page and its About page).
+IMPRINT_MARK = "<!-- imprint -->"
+IMPRINT = ('<p class="imprint" style="margin: 14px 0; text-align: center; text-indent: 0; '
+           'font-size: 0.82rem; color: var(--muted);">'
+           'A <a href="https://referenceroom.org/" style="color: var(--link);">Reference Room</a> edition</p>')
 
 #: The one served file neither side writes by hand — `wikikit.site.stamp`
 #: generates it from the corpus, into the assembled folder.
@@ -130,6 +137,8 @@ def _bytes(src: Path) -> bytes:
     data = src.read_bytes()
     if src.parent == PAGES and src.suffix in FILLED:
         data = fill(data.decode("utf-8"), src.name).encode("utf-8")
+    elif src.suffix == ".html":
+        data = data.replace(IMPRINT_MARK.encode(), IMPRINT.encode())
     return data
 
 

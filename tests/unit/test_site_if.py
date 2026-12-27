@@ -36,3 +36,12 @@ def test_a_book_with_a_face_of_its_own_gets_it_and_not_the_engines(monkeypatch, 
     book = dataclasses.replace(book, text_face='"Gentium Plus", Georgia')
     (tmp_path / "site" / B.FACE).write_text("", encoding="utf-8")
     assert B.fill(text, "t") == 'linked "Gentium Plus", Georgia'
+
+
+def test_a_books_own_page_gets_the_library_line_where_it_asks(tmp_path):
+    page = tmp_path / "home.html"
+    page.write_text(f"<body>{B.IMPRINT_MARK}</body>", encoding="utf-8")
+    assert B._bytes(page).decode() == f"<body>{B.IMPRINT}</body>"
+    script = tmp_path / "x.js"
+    script.write_text(B.IMPRINT_MARK, encoding="utf-8")
+    assert B._bytes(script).decode() == B.IMPRINT_MARK
