@@ -318,7 +318,7 @@ def build_tei_bundle(articles_dir: str | None = None,
     Text Archive), which a file buried inside another archive cannot.
 
     ONE DOCUMENT PER ARTICLE, named by stable_id, so a file's name is the article's
-    URL tail and a `<ref target="#22-0987-b3f68e">` resolves by inspection.  A
+    URL tail and a `<ref target="22-0987-b3f68e.xml#a22-0987-b3f68e">` resolves as it stands.  A
     `teiCorpus.xml` binds them with XInclude — the standard way to present a TEI
     corpus without a single multi-gigabyte file.
 
@@ -326,7 +326,8 @@ def build_tei_bundle(articles_dir: str | None = None,
     phase 7.7) and it validates every article against the TEI Consortium's own
     schema.  Writing files is not the place to re-answer that question.
     """
-    from wikikit.export.tei import article_to_tei, doi_idno, transcriber_credit
+    from wikikit.export.tei import (article_to_tei, document_name, doi_idno,
+                                    transcriber_credit)
 
     src = Path(articles_dir or current_corpus().derived("articles"))
     out = Path(out_dir or current_corpus().derived())
@@ -348,7 +349,7 @@ def build_tei_bundle(articles_dir: str | None = None,
         if not isinstance(d, dict) or not d.get("body"):
             continue
         xml = article_to_tei(d)
-        name = f"{d.get('stable_id') or fp.stem}.xml"
+        name = document_name(d.get('stable_id') or fp.stem)
         (tei_dir / name).write_text(xml, encoding="utf-8")
         names.append(name)
         total_bytes += len(xml.encode("utf-8"))

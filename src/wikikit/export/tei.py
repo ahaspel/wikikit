@@ -37,6 +37,7 @@ in the header instead of scattered across 37k files.
 """
 from __future__ import annotations
 
+import html
 import re
 
 from wikikit.corpora import brand, current_corpus
@@ -104,7 +105,7 @@ def _att(s: str) -> str:
 # ── openers ──────────────────────────────────────────────────────────────────
 _TITLE_OPEN = re.compile(r"«TITLE:")
 _MATH_OPEN = re.compile(r"«MATH(?:\[[^\]]*\])?:")
-_EQN_OPEN = re.compile(r"«EQN(?:\[[^\]]*\])?:")
+_EQN_OPEN = re.compile(r"«EQN:([^»]*)»")
 _TABLE_OPEN = re.compile(r"«TABLE\[([^\]]*)\]»")
 _TD_OPEN = re.compile(r"«TD(?:\[([^\]]*)\])?»")
 _TH_OPEN = re.compile(r"«TH(?:\[([^\]]*)\])?»")
@@ -117,7 +118,8 @@ _CTR_OPEN = re.compile(r"«CTR»")
 _DIV_OPEN = re.compile(r"«DIV\[([^«»]*)\]»")
 _SPAN_OPEN = re.compile(r"«SPAN\[([^«»]*)\]»")
 _XL_OPEN = re.compile(r"«XL:([^|«]*)\|")
-_VERSE_OPEN = re.compile(r"\{\{VERSE:")
+_VERSE_OPEN = re.compile(r"\{\{VERSE(?:\[style:[^\]]*\])?:")
+_IVERSE_OPEN = re.compile(r"\{\{IVERSE:")            # verse inside a cell or a note
 
 # The body is split at a SECTION only.  An «ANCHOR» is a point target INSIDE a
 # division — TEI's <anchor> is a milestone, allowed anywhere — so splitting
@@ -165,16 +167,6 @@ def _inline(t: str) -> str:
     if not t:
         return ""
 
-    # spans whose inner content recurses
-    t = sub_balanced(t, _SC_OPEN, "«/SC»", _wrap("SC", "sc"))
-    t = sub_balanced(t, _CTR_OPEN, "«/CTR»", _wrap("CTR", "center"))
-    t = sub_balanced(t, _VERSE_OPEN, "}VERSE}",
-                     lambda m, inner: f'<lg><l>{_inline(inner)}</l></lg>')
-    t = sub_balanced(t, _DIV_OPEN, "«/DIV»",
-                     lambda m, inner: f'<seg style="{_att(_kv(m.group(1)).get("style", ""))}">'
-                                      f"{_inline(inner)}</seg>")
-    t = sub_balanced(t, _SPAN_OPEN, "«/SPAN»", _span)
-    t = sub_balanced(t, _FN_OPEN, "«/FN»", _note)
     # A <formula> holds TeX and nothing else.  Passing the inner through
     # unstripped left markers in it, and the bare-wrapper substitutions further
     # down then turned an «I» INSIDE the formula into an <emph> — which the
@@ -182,9 +174,24 @@ def _inline(t: str) -> str:
     t = sub_balanced(t, _MATH_OPEN, "«/MATH»",
                      lambda m, inner: f'<formula notation="TeX">'
                                       f"{strip_marker_tokens(inner, '')}</formula>")
-    t = sub_balanced(t, _EQN_OPEN, "«/EQN»",
-                     lambda m, inner: '<formula notation="TeX" rendition="#center">'
-                                      f"{strip_marker_tokens(inner, '')}</formula>")
+    t = sub_balanced(t, _EQN_OPEN, "«/EQN»", _equation)
+    # What holds BLOCKS goes next, from the raw stream: a cell or a note may have
+    # paragraphs of its own, and `_blocks` must see its spans before the passes
+    # below turn them into elements a «P» would then cut in two.
+    t = _tables(t)
+    t = sub_balanced(t, _FN_OPEN, "«/FN»", _note)
+
+    # spans whose inner content recurses
+    t = sub_balanced(t, _SC_OPEN, "«/SC»", _wrap("SC", "sc"))
+    t = sub_balanced(t, _CTR_OPEN, "«/CTR»", _wrap("CTR", "center"))
+    t = sub_balanced(t, _VERSE_OPEN, "}VERSE}",
+                     lambda m, inner: "".join(f"<lg><l>{s}</l></lg>" for s in _stanzas(inner)))
+    t = sub_balanced(t, _IVERSE_OPEN, "}IVERSE}",
+                     lambda m, inner: _hi("verse", "<lb/><lb/>".join(_stanzas(inner))))
+    t = sub_balanced(t, _DIV_OPEN, "«/DIV»",
+                     lambda m, inner: f'<seg style="{_att(_kv(m.group(1)).get("style", ""))}">'
+                                      f"{_inline(inner)}</seg>")
+    t = sub_balanced(t, _SPAN_OPEN, "«/SPAN»", _span)
     t = _links(t)
     t = sub_balanced(t, _XL_OPEN, "«/XL»",
                      lambda m, inner: f'<ref target="{_att(m.group(1))}">{_inline(inner)}</ref>')
@@ -208,6 +215,10 @@ def _inline(t: str) -> str:
     t = sub_balanced(t, re.compile("«MIRROR:"), "«/MIRROR»",
                      lambda m, inner: _hi("mirror", _inline(inner)))
 
+    # A shoulder heading that falls beside a note or a cell: it opens no division.
+    t = sub_balanced(t, _SH_OPEN, "«/SH»",
+                     lambda m, inner: f'<seg xml:id="{_att(m.group(1))}">{_inline(inner)}</seg>')
+
     # point markers
     t = _ANCHOR_POINT_RE.sub(lambda m: f'<anchor xml:id="{_att(m.group(1))}"/>', t)
     t = t.replace("«BR»", "<lb/>")
@@ -215,8 +226,48 @@ def _inline(t: str) -> str:
     t = DHR_RE.sub('<milestone unit="rule" rendition="#rule-block"/>', t)
     t = re.sub(r"«BAR(?:\[[^\]]*\])?»", '<milestone unit="rule" rendition="#bar"/>', t)
 
-    t = _tables(t)
     return _carried_html(t)
+
+
+# What no break cuts: a «P» or a shoulder heading in one of these belongs to the
+# cell, note or verse it is in.
+_WHOLE = ((_TABLE_OPEN, "«/TABLE»"), (_FN_OPEN, "«/FN»"),
+          (_VERSE_OPEN, "}VERSE}"), (_IVERSE_OPEN, "}IVERSE}"))
+_WHOLE_OPEN = re.compile("|".join(f"(?:{o.pattern})" for o, _ in _WHOLE))
+_P_RE = re.compile(r"«P»")
+
+
+def _breaks(mark: re.Pattern, t: str) -> list[re.Match]:
+    """The ``mark``s of the stream itself, not those inside a table, a note or a
+    verse.  Cutting there tore some 190 articles' tables and notes into raw codes
+    until 2026-12-27."""
+    out: list[re.Match] = []
+    pos = 0
+    while (m := mark.search(t, pos)) is not None:
+        w = _WHOLE_OPEN.search(t, pos)
+        if w is None or m.start() < w.start():
+            out.append(m)
+            pos = m.end()
+            continue
+        open_re, close = next(x for x in _WHOLE if x[0].match(w.group(0)))
+        end = balanced_end(t, w.end(), open_re, close)
+        pos = end if end > 0 else w.end()
+    return out
+
+
+def _paragraph_runs(t: str) -> list[str]:
+    cuts = _breaks(_P_RE, t)
+    return [t[a:b] for a, b in zip([0, *(m.end() for m in cuts)],
+                                   [*(m.start() for m in cuts), len(t)])]
+
+
+def _stanzas(verse: str) -> list[str]:
+    """A verse's stanzas, which it parts with «P»; a span may straddle one."""
+    out, carry = [], []
+    for part in _paragraph_runs(verse):
+        piece, carry = _reflow(part, carry)
+        out.append(_inline(piece))
+    return out
 
 
 def _blocks(t: str) -> str:
@@ -231,7 +282,7 @@ def _blocks(t: str) -> str:
     exactly what a validator withdraws.
     """
     out, carry = [], []
-    for part in _P_SPLIT.split(t):
+    for part in _paragraph_runs(t):
         piece, carry = _reflow(part, carry)     # a span may straddle a «P» too
         if not piece.strip():
             continue
@@ -260,10 +311,35 @@ def _span(m, inner: str) -> str:
     return body
 
 
+def _number(m) -> str:
+    """The number the opener carries, if it does."""
+    return f' n="{_att(m.group(1))}"' if m.group(1) else ""
+
+
+def _equation(m, inner: str) -> str:
+    """`«EQN:59»…«/EQN»`: a displayed equation and its printed number.  What it
+    holds is type as often as TeX, and once a table, so it is no <formula> itself:
+    as one it printed "59»" before the equation and lost its italics."""
+    return f'<seg type="equation"{_number(m)} rendition="#center">{_inline(inner)}</seg>'
+
+
 def _note(m, inner: str) -> str:
-    n = m.group(1)
-    at = f' n="{_att(n)}"' if n else ""
-    return f'<note place="foot"{at}>{_inline(inner)}</note>'
+    held = _blocks(inner) if len(_paragraph_runs(inner)) > 1 else _inline(inner)
+    return f'<note place="foot"{_number(m)}>{held}</note>'
+
+
+def _entry_id(stable_id: str) -> str:
+    """The `xml:id` of an article's entry (an id may not open with a digit)."""
+    return f"a{stable_id}"
+
+
+def document_name(stable_id: str) -> str:
+    """The file an article's document is written to, and refs to it name."""
+    return f"{stable_id}.xml"
+
+
+def _ref_target(stable_id: str, section: str = "") -> str:
+    return f"{document_name(stable_id)}#" + (f"section-{section}" if section else _entry_id(stable_id))
 
 
 def _links(t: str) -> str:
@@ -271,11 +347,17 @@ def _links(t: str) -> str:
     out, i = [], 0
     for ln in iter_ln_markers(t):
         out.append(t[i:ln.start])
-        tgt = ln.target
-        # the baked 3-part form is `filename|target|display`; the file is the id
-        target = f"#{tgt.rsplit('.', 1)[0]}" if tgt.endswith(".json") else ""
-        at = f' target="{_att(target)}"' if target else ""
-        out.append(f"<ref{at}>{_inline(ln.display)}</ref>")
+        at, display = "", ln.display
+        if ln.target.endswith(".json"):
+            # The baked form is `filename|title#section|display`: the title is an
+            # address, not prose, and every ref printed it until 2026-12-27
+            # ("Marduk|Marduk").  The members lie side by side, so the target is
+            # the other FILE and an id in it; a bare `#id` named nothing.
+            title, _, display = ln.display.partition("|")
+            sid = ln.target.rsplit(".", 1)[0]
+            section = html.unescape(title).partition("#")[2]
+            at = f' target="{_att(_ref_target(sid, section))}"'
+        out.append(f"<ref{at}>{_inline(display)}</ref>")
         i = ln.end
     out.append(t[i:])
     return "".join(out)
@@ -377,11 +459,20 @@ def _carried_html(t: str) -> str:
 
 # ── document structure ───────────────────────────────────────────────────────
 
-def _skip_echo(chunk: str) -> str:
-    """Drop the heading echo — the name is already emitted as `<head>`.  The
-    SHAPE is `markers.heading_echo_end`, shared with the markdown decoder."""
-    end = heading_echo_end(chunk, 0)
-    return chunk[end:] if end > 0 else chunk
+def _notes_in(heading: str) -> str:
+    """The footnotes a printed heading carries.  Its words are emitted as the
+    `<head>` from the name alone, and the notes went with the rest of it."""
+    out: list[str] = []
+    sub_balanced(heading, _FN_OPEN, "«/FN»", lambda m, inner: out.append(_note(m, inner)) or "")
+    return "".join(out)
+
+
+def _skip_echo(chunk: str) -> tuple[str, str]:
+    """The heading echo's notes, and the chunk without it — the name is already
+    emitted as `<head>`.  The SHAPE is `markers.heading_echo_end`, shared with the
+    markdown decoder."""
+    end = max(heading_echo_end(chunk, 0), 0)
+    return _notes_in(chunk[:end]), chunk[end:]
 
 
 _ANY_ANCHOR_RE = re.compile(r"«(SEC|ANCHOR):([^|»]*)\|([^»]*)»|«SH:([^»]*)»")
@@ -427,7 +518,7 @@ def _body_tei(body: str) -> str:
     # level 2 first: «SH:slug»heading«/SH» opens a subsection that runs to the
     # next «SH» or the end of its level-1 chunk.
     def level2(chunk: str) -> str:
-        parts = list(_SH_OPEN.finditer(chunk))
+        parts = _breaks(_SH_OPEN, chunk)
         if not parts:
             return _blocks(chunk)
         # the SAME straddle applies one level down — a span may cross a shoulder
@@ -446,7 +537,7 @@ def _body_tei(body: str) -> str:
                        f"<head>{_inline(head)}</head>{_blocks(piece)}</div>")
         return "".join(out)
 
-    marks = list(_SEC_ONLY_RE.finditer(body))
+    marks = _breaks(_SEC_ONLY_RE, body)
     if not marks:
         return level2(body)
     lead, carry = _reflow(body[:marks[0].start()], [])
@@ -455,9 +546,9 @@ def _body_tei(body: str) -> str:
         slug, name = m.group(1), m.group(2)
         stop = marks[i + 1].start() if i + 1 < len(marks) else len(body)
         chunk, carry = _reflow(body[m.end():stop], carry)
+        notes, chunk = _skip_echo(chunk)
         out.append(f'<div type="section" xml:id="{_att(slug)}">'
-                   f"<head>{_inline(name)}</head>"
-                   f"{level2(_skip_echo(chunk))}</div>")
+                   f"{_head(_inline(name) + notes)}{level2(chunk)}</div>")
     return "".join(out)
 
 
@@ -516,18 +607,19 @@ def _header(article: dict) -> str:
 def article_to_tei(article: dict) -> str:
     """One article as a standalone TEI-P5 document."""
     body = escape_body(article.get("body") or "")
-    body = sub_balanced(body, _TITLE_OPEN, "«/TITLE»", lambda m, inner: "")
+    notes: list[str] = []
+    body = sub_balanced(body, _TITLE_OPEN, "«/TITLE»",
+                        lambda m, inner: notes.append(_notes_in(inner)) or "")
     body = _nest_spans(_assign_ids(body))
     return ('<?xml version="1.0" encoding="UTF-8"?>\n'
             '<TEI xmlns="http://www.tei-c.org/ns/1.0" xml:lang="en">\n'
             + _header(article) + "\n<text><body>\n"
-            f'<div type="entry" xml:id="a{_att(article.get("stable_id") or "")}">'
-            f'<head>{escape_body(article.get("title") or "")}</head>'
+            f'<div type="entry" xml:id="{_att(_entry_id(article.get("stable_id") or ""))}">'
+            + _head(escape_body(article.get("title") or "") + "".join(notes))
             + _body_tei(body)
             + "</div>\n</body></text>\n</TEI>\n")
 
 
-_P_SPLIT = re.compile(r"«P»")
 # The elements TEI counts as BLOCK inside a <div>; everything else needs a <p>.
 _BLOCK_EL = ("table", "figure", "list", "lg", "quote")
 _TAG = re.compile(r"<(/?)([a-zA-Z][a-zA-Z0-9]*)\b[^>]*?(/?)>")
@@ -672,8 +764,8 @@ def _nest_spans(text: str) -> str:
             name = m.group(5)
             names = [s[0] for s in stack]
             if not names or name not in names:
-                out.append(m.group(0))      # a close with no open — leave it visible
-                continue
+                continue    # a close with no open: 16 bodies carry a spare «/DIV»,
+                            # and the TEI printed it.  It marks nothing.
             i = len(names) - 1 - names[::-1].index(name)
             inner = stack[i + 1:]
             out.extend(f"«/{n}»" for n, _ in reversed(inner))   # close the inners

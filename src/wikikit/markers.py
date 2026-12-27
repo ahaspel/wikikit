@@ -266,6 +266,31 @@ def iter_ln_markers(text: str) -> "_Iterator[LnMarker]":
         yield LnMarker(m.group(1), target, display, m.start(), i)
 
 
+_RAW_CODE_RE = _re.compile(r"«/?[A-Z]+\d?(?:\[|:|»)|\{\{[A-Z]+[:\[]|\}[A-Z]+\}")
+
+
+def raw_codes(text: str) -> list[str]:
+    """The marker codes left as text in a finished export, which should hold none."""
+    return _RAW_CODE_RE.findall(text)
+
+
+def note_and_table_counts(body: str) -> tuple[int, int]:
+    """How many footnotes and tables a shipped body holds."""
+    return len(FN_OPEN_RE.findall(body)), body.count("«TABLE[")
+
+
+def baked_link_texts(text: str) -> list[str]:
+    """What each resolved link of a shipped body prints, its markup taken off.  A
+    title is exported from its own field, so of the «TITLE» only its notes count."""
+    def notes(_m, title):
+        held: list[str] = []
+        sub_balanced(title, FN_OPEN_RE, "«/FN»", lambda _n, inner: held.append(inner) or "")
+        return " ".join(held)
+    text = sub_balanced(text, _re.compile("«TITLE:"), "«/TITLE»", notes)
+    return [markers_to_text(ln.display.partition("|")[2])
+            for ln in iter_ln_markers(text) if ln.target.endswith(".json")]
+
+
 _UNBAKED_RE = _re.compile(r"«(?:LN|EB9)\[\w+\]:[^«|]{0,40}")
 
 

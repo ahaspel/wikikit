@@ -153,3 +153,32 @@ console.log(JSON.stringify([ask("Lesbian ferryman",["lesbian","ferryman"]),ask("
     assert meta == []
     assert loose == [["t5", "phrase", "Loose <b>text here</b>."]]
     assert [p[:2] for p in far] == [["t4", "some"], ["t5", "some"]] and "<b>anchor</b>" in far[1][2]
+
+
+@pytest.mark.parametrize("link, ref", [
+    ("«LN:01-0002-def.json|Marduk|Marduk«/LN»", '<ref target="01-0002-def.xml#a01-0002-def">Marduk</ref>'),
+    ("«LN:01-0002-def.json|Greece#history|«I»Greece«/I»«/LN»",
+     '<ref target="01-0002-def.xml#section-history"><emph>Greece</emph></ref>'),
+    ("«LN:Nowhere|a place«/LN»", "<ref>a place</ref>"),
+])
+def test_a_ref_prints_the_links_text_and_names_a_place_in_the_other_file(link, ref):
+    assert tei._links(link) == ref
+
+
+@pytest.mark.parametrize("body, holds", [
+    ("a«P»«TABLE[cols:1]»«TR»«TD»A. Gateway.«P»B. Chapels.«/TD»«/TR»«/TABLE»«P»b",
+     "<row><cell><p>A. Gateway.</p><p>B. Chapels.</p></cell></row>"),
+    ("a«FN:one.«P»two.«/FN» b", '<p>a<note place="foot"><p>one.</p><p>two.</p></note> b</p>'),
+    ("a«FN:one «SH:x»534.«/SH»two«/FN» b", 'one <seg xml:id="x">534.</seg>two</note> b</p>'),
+    ("{{IVERSE:A.«P»B.}IVERSE}", '<hi rendition="#verse">A.<lb/><lb/>B.</hi>'),
+    ("«SEC:s|Dairy»«CTR»«SC»Dairy«FN:See x.«/FN»«/SC»«/CTR»«P»text",
+     '<head>Dairy<note place="foot">See x.</note></head><p>text</p>'),
+])
+def test_a_break_inside_a_cell_or_a_note_does_not_tear_it(body, holds):
+    out = tei._body_tei(body)
+    assert holds in out and "«" not in out
+
+
+def test_an_equation_keeps_its_number_and_its_type():
+    assert tei._inline("«EQN:59»«I»x«/I» = «MATH:y«/MATH»«/EQN»") == (
+        '<seg type="equation" n="59" rendition="#center"><emph>x</emph> = <formula notation="TeX">y</formula></seg>')
