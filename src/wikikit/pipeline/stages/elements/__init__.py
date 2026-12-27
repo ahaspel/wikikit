@@ -449,7 +449,9 @@ _QV_WINDOW_RE = re.compile(r"[^«»\x01\x03|.;:!?()\n]{1,80}\Z")
 # «/LN» of Antioch", "«LN…»René«/LN», duke of Lorraine".  Stamped, those bound S,
 # TRIBE, ANTIOCH and LORRAINE.  Only a further name is a reference of its own:
 # "«LN…»Anu«/LN», Bel and Ea (q.v.)", "«LN…»vipers«/LN» and cobras".
-_QV_LINKED_BEFORE_RE = re.compile(r"«/LN»(?:«/[A-Z]+»)*\Z")
+# So does a section named after a colon: "«LN…»Greece«/LN»: ''History'' (q.v.)" is
+# GREECE at its History, not the article HISTORY.
+_QV_LINKED_BEFORE_RE = re.compile(r"«/LN»(?:«/[A-Z]+»)*(?::\s*(?:«I»)?)?\Z")
 _QV_FURTHER_NAME_RE = re.compile(r"\s*(?:and|or)\s|\s*,(?!\s*(?:[\w'’-]+\s+){1,2}of\s)")
 
 

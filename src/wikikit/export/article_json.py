@@ -802,12 +802,13 @@ def _xrefs_from_body(body, article_id, resolver, fn_to_id=None, self_fn=None):
         # wants the plain name (`r. v. h.`), not `«SC»r. v. h.«/SC»`, whose
         # stray tokens would mistokenize as name parts.
         display = strip_marker_tokens(m.get("display", ""), "").strip() or None
-        ruled = resolver.adjudicated(m["normalized_target"])
+        ruled = resolver.adjudicated(m["normalized_target"], self_fn=self_fn,
+                                     window=m.get("window", False))
         if ruled is not None:
             # A hand ruling wins over every tier — but the self-reference rule
             # still applies on top of it (Absalom and Achitophel -> DRYDEN, JOHN
             # is a self-link inside the Dryden article, and must not render).
-            fn = ruled or None
+            fn, xr.matched_cut = ruled[0] or None, ruled[1]
             section = None
             if fn == self_fn:
                 fn = None

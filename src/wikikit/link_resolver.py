@@ -801,13 +801,21 @@ class LinkResolver:
         return None, None
 
     # -- adjudicated overrides (first pass) ----------------------------------
-    def adjudicated(self, target: str):
+    def adjudicated(self, target: str, *, self_fn: str = None, window: bool = False):
         """A hand-ruled resolution for this reference, consulted BEFORE any tier.
 
-        Returns the target filename, ``""`` to abstain outright, or ``None`` when
-        there is no ruling.  Keyed on the normalized target's first path segment,
-        so one ruling covers every citation of the same work — the rulings are
-        about the WORK, not the individual citation.
+        Returns ``(filename, cut)`` — filename ``""`` to abstain outright — or
+        ``None`` when there is no ruling.  Keyed on the normalized target's first
+        path segment, so one ruling covers every citation of the same work — the
+        rulings are about the WORK, not the individual citation.
+
+        A stamped ``window`` is prose that ENDS in the reference, so its ruling is
+        keyed on the reference's own words and met as a suffix, the longest first
+        ("Finally, the victory gained by Geoffrey Martel" is ruled at GEOFFREY
+        MARTEL); ``cut`` is those words, which are what the bake links.  Words
+        that name different things in different articles (``only_here``: MILLET the
+        painter in PAINTING, the grain elsewhere) are ruled for their ``source``
+        alone, and that ruling is met before a general one.
 
         These are the irreducible cases: `Wealth of Nations` names no author in
         its link text, so NO resolver can reach SMITH, ADAM.  The caller still
@@ -829,9 +837,17 @@ class LinkResolver:
                 key = e.get("key")
                 if not key:
                     continue
-                self._adjudged[key] = e.get("should") or ""
-        return self._adjudged.get(
-            normalize_xref_target((target or "").split("/")[0]))
+                here = f"{e['source']}.json" if e.get("only_here") else None
+                self._adjudged[here, key] = e.get("should") or ""
+        # A window is prose: its slash is a formula's ("N<sub>2</sub>O"), no path.
+        target = target or ""
+        name = normalize_xref_target(target if window else target.split("/")[0])
+        for cut in self._name_cuts(name) if window else [name]:
+            for scope in ((self_fn, None) if self_fn else (None,)):
+                fn = self._adjudged.get((scope, cut))
+                if fn is not None:
+                    return fn, cut
+        return None
 
     # -- person tier ([[Author:…]] references) -------------------------------
     def _person_parts(self, raw: str):

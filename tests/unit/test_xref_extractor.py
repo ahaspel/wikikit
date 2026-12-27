@@ -144,6 +144,8 @@ def test_qv_is_a_reference_however_it_is_set(text, stamped) -> None:
     "«LN:Raymund|Raymund«/LN» of Antioch («I»q.v.«/I»)",
     "«LN:René|René«/LN», duke of Lorraine («I»q.v.«/I»)",
     "«LN:Burns|Burns«/LN»’s (q.v.)",
+    "«LN:Greece#History|Greece«/LN»: «I»History«/I» («I»q.v.«/I»)",
+    "«LN:Greece|Greece«/LN»: History (q.v.)",
 ])
 def test_qv_after_a_link_and_its_own_words_gets_no_stamp(text) -> None:
     from wikikit.pipeline.stages.elements import _stamp_qv_windows
