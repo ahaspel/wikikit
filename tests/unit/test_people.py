@@ -8,7 +8,7 @@ import wikikit.corpora as corpora
 from fixture_book import BARE
 from wikikit.pipeline.stages.elements._people import stamp_people
 from wikikit.pipeline.stages.elements._references import stamp_names_before
-from wikikit.xrefs.cues import before
+from wikikit.xrefs.cues import after, before
 from wikikit.xrefs.extractor import extract_xrefs
 from wikikit.xrefs.people import PeopleIndex, named, years
 
@@ -67,9 +67,17 @@ def test_no_name_before_the_cue():
     ("When William Roscoe", "roscoe"),
     ("Robert Henderson", "henryson"),                               # where the stub points
     ("Robert Browning", None),
+    ("filed: William Murray; first Earl of Mansfield", "murray2"),
+    ("filed: Sir William Temple; 1628-1699", "temple2"),
+    ("filed: John Hope; d. 1785", "hope2"),
 ])
 def test_whose_life_it_names(index, clue, whose):
     assert index.find(clue)[0] == whose
+
+
+def test_a_stub_that_names_a_surname_means_himself(index):
+    assert index.find("filed: Henryson; ", "henderson")[0] == "henryson"
+    assert index.find("filed: Roscoe; ", "smith")[0] is None
 
 
 def test_only_the_name_is_linked(index):
@@ -98,7 +106,8 @@ def test_years():
 @pytest.fixture
 def book_of_lives(monkeypatch):
     book = dataclasses.replace(BARE, articles_are_people=True, reference_cues=(
-        *before("[q. v.]"), *before("[q. v. Suppl. I]", volumes=(64, 65))))
+        *before("[q. v.]"), *before("[q. v. Suppl. I]", volumes=(64, 65)),
+        *after("[see", small_caps=True)))
     monkeypatch.setattr(corpora, "current_corpus", lambda: book)
 
 
@@ -111,6 +120,25 @@ def book_of_lives(monkeypatch):
 def test_the_stamp(book_of_lives, body, stamped):
     assert stamp_people(body) == (stamped or body)
     assert stamp_names_before(body) == body                # not read twice
+
+
+@pytest.mark.parametrize("body, stamped", [
+    ("[See under «SC»Talbot, Richard de«/SC», second «SC»Baron Talbot«/SC».]",
+     "[See under «SC»«LN[person]:filed: Richard de Talbot; second Baron Talbot|Talbot, Richard de«/LN»«/SC», second «SC»Baron Talbot«/SC».]"),
+    ("[see «SC»Hope, John«/SC», «I»d«/I». 1785; «SC»Bright, John«/SC», Suppl. I]",
+     "[see «SC»«LN[person]:filed: John Hope; d. 1785|Hope, John«/LN»«/SC», «I»d«/I». 1785; "
+     "«SC»«LN[person]:filed: John Bright; Suppl. I [64-65]|Bright, John«/LN»«/SC», Suppl. I]"),
+    ("[see «SC»Walpole«/SC», «I»Letters«/I», v. 63]", None),
+    ("see «SC»Hope, John«/SC»", None),
+    ("[see under «LN:x.json|Hope, John|«SC»Hope, John«/SC»«/LN»]", None),
+])
+def test_a_pointer_names_him_as_filed(book_of_lives, body, stamped):
+    assert stamp_people(body) == (stamped or body)
+
+
+def test_a_bracket_never_closed_stops_at_the_next(book_of_lives):
+    out = stamp_people("[see «SC»Hope, John«/SC». He [see «SC»Pitt, George«/SC»] came")
+    assert out.count("Hope, John") == out.count("Pitt, George") == 1
 
 
 def test_the_clue_reaches_the_resolver(book_of_lives):

@@ -144,6 +144,7 @@ class PeopleIndex:
         self.text_of = text_of
         self._folds: dict[str, str] = {}
         stubs = []
+        self.stubs: set[str] = set()            # "[See Henryson.]" and no more
         for row in rows:
             if row.get("article_type", "article") != "article":
                 continue
@@ -152,6 +153,7 @@ class PeopleIndex:
             see = _STUB.search(life.opening) if row.get("body_length", 999) < 60 else None
             if see:
                 stubs.append((life, see["name"]))
+                self.stubs.add(life.filename)
                 continue
             for s in life.surnames:
                 self._file(s, life)
@@ -200,6 +202,8 @@ class PeopleIndex:
         near = {fn: x for fn, x in best.items() if x[0] > top - _CLEAR}
         if top < 1:
             return None, None
+        if len(near) > 1 and clue.startswith("filed: ") and self_fn in self.stubs:
+            return None, None                    # "SMYTH. [See Smith.]": any of them
         if len(near) > 1:
             near = self._by_mention(near, self_fn)
         return next(((fn, cut) for fn, (_, cut) in near.items()), (None, None)) if len(near) == 1 else (None, None)
@@ -230,6 +234,15 @@ class PeopleIndex:
         m = _REFERENCE.match(said)
         name, after = (m["name"], m["after"]) if m else (said, "")
         own = self.lives.get(self_fn)
+        filed = kin == "filed"
+        if filed:                                         # "[See Talbot, Richard de, …]"
+            kin, (name, _, after) = "", said.partition("; ")
+            after = after if "(" in after else f"({after})"
+            said = f"{name}, {after}"
+            if own and len(_name_words(name)) == 1 and self_fn in self.stubs and own.given:
+                # "GUYLDFORDE, SIR RICHARD. [See Guildford.]": himself, there
+                name = " ".join([*own.given, name])
+                after += f" ({own.born or ''}-{own.died or ''})" if own.born and own.died else f" (d. {own.died})" if own.died else ""
         words = _WORD.findall(name)
         when = next((y for p in re.findall(r"\(([^()]*)\)", after) if any(y := years(p))), (None, None))
         sir = bool(re.search(r"\bsir\b", name, re.I))
@@ -266,7 +279,7 @@ class PeopleIndex:
         for i in range(len(words)):                       # "When John Newton": drop from the left
             cut = " ".join(words[i:])
             ws = _name_words(cut)
-            if not ws or _fold(words[i]) in _PARTICLES or (i and best):
+            if not ws or _fold(words[i]) in _PARTICLES or (i and (best or filed)):
                 continue
             for read in (ws, ws[1:]) if ws[0] == "st" and len(ws) > 1 else (ws,):
                 for life in self.alone.get(" ".join(read), ()):
@@ -276,7 +289,7 @@ class PeopleIndex:
                         g = self._given(read[:-k], life.given)
                         if g is not None:
                             offer(life, g, cut)
-            if own and len(ws) <= 2 and own.given:        # "his brother John", "Sir Robert"
+            if own and len(ws) <= 2 and own.given and not filed:        # "his brother John", "Sir Robert"
                 for s in own.surnames:
                     if ws[-1] not in s:
                         for life in self.by_surname.get(s, ()):
@@ -307,11 +320,12 @@ class PeopleIndex:
 
     @staticmethod
     def _dates(when: tuple, life: _Life) -> float | None:
-        """3 where a year agrees, None where they are another's."""
+        """4 where a year agrees, 3 where it is one out; None where they are
+        another's: a year ten out is no misprint."""
         off = [abs(a - b) for a, b in zip(when, (life.born, life.died)) if a and b]
         if not off:
             return 0.0
-        return 3.0 if min(off) <= 1 else None
+        return None if min(off) > 1 or max(off) > 9 else 3.0 if min(off) else 4.0
 
     @staticmethod
     def _met(a: _Life, b: _Life) -> bool:

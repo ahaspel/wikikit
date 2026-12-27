@@ -53,8 +53,10 @@ def _any(patterns) -> str:
 
 @lru_cache(maxsize=8)
 def _compiled(cues: tuple[ReferenceCue, ...], people: bool) -> _Cues:
-    # a book of lives reads the names before its cues whole (`_people`)
-    before = [] if people else [_bracketed(c.mark) for c in cues if c.name == "before"]
+    # a book of lives reads the names at its cues whole (`_people`)
+    if people:
+        return _Cues(None, None, None)
+    before = [_bracketed(c.mark) for c in cues if c.name == "before"]
     after = [_phrase(c.mark) for c in cues if c.name == "after" and not c.small_caps]
     caps = after + [_phrase(c.mark) for c in cues if c.small_caps]
     return _Cues(
