@@ -146,6 +146,7 @@ def walk_article(session, article) -> str:
     from wikikit.pipeline.stages.elements._book_refs import (
         stamp_article_parts, stamp_cited_names)
     from wikikit.pipeline.stages.elements._jump_anchors import stamp_jump_anchors
+    from wikikit.pipeline.stages.elements._people import stamp_people
     from wikikit.pipeline.stages.elements._section_anchors import (
         stamp_section_anchors)
 
@@ -168,7 +169,7 @@ def walk_article(session, article) -> str:
     walked = stamp_jump_anchors(walked)
     # The book's own references, and the numbered parts they point to: the
     # references first, which read the numbers as printed, with no anchor in them.
-    walked = stamp_article_parts(stamp_cited_names(walked))
+    walked = stamp_article_parts(stamp_cited_names(stamp_people(walked)))
     m = _TITLE_NODE_RE.search(walked)
     if not m:
         return walked

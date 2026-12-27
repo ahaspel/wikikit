@@ -86,6 +86,7 @@ def test_every_field_is_read_by_something():
     #   title_end   elements._title._title_span — the title of a book that sets none in bold
     #   title_qualifier  transform_articles.walk_article — what tells namesakes apart
     #   reference_cues  elements._references — the marks of a cross-reference
+    #   articles_are_people  elements._people, link_resolver — names told apart as people
     #   cited_names, article_parts  elements._book_refs — the book's own
     #               references, and the numbered parts they point to
     #   parts_apart  render.article — a line of its own for each numbered part
@@ -123,7 +124,7 @@ def test_every_field_is_read_by_something():
     #               of the engine's site pages
     #   site_dir    site.build — the book's own pages, served beside them
     assert fields == {"title_end", "title_qualifier", "article_end", "addresses_by_place",
-                      "reference_cues", "cited_names", "cite_index", "article_parts", "parts_apart", "dash_paragraphs", "companions", "transcription_notice",
+                      "reference_cues", "articles_are_people", "cited_names", "cite_index", "article_parts", "parts_apart", "dash_paragraphs", "companions", "transcription_notice",
                       "transcriber", "topics", "dataset_name", "dataset_repo", "search_example", "author",
                       "work_name", "edition_label", "monogram", "search_key", "search_index",
                       "analytics_code", "volume_scans_url", "contributor_example",

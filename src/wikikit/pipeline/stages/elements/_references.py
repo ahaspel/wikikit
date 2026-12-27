@@ -22,7 +22,7 @@ class _Cues(NamedTuple):
     small_caps: re.Pattern | None
 
 
-def _words(mark: str) -> str:
+def _phrase(mark: str) -> str:
     """A cue's words, its first letter in either case.  Spaces are any run of
     them; one may stand after a stop within an abbreviation ("q. v.").  A cue
     ending in "article" is read in "the articles", "the article on"."""
@@ -38,10 +38,12 @@ def _words(mark: str) -> str:
 def _bracketed(mark: str) -> str:
     """"(q.v.)": plain, in italics within its brackets or without, the last
     stop inside the italics or after them, and those of the name closed."""
-    inner = re.sub(r"\s+", "", mark[1:-1]).removesuffix(".")
-    inner = r"\.\s?".join(re.escape(part) for part in inner.split("."))
+    abbr, more = re.fullmatch(r"((?:[a-z]\.\s?)+)(.*)", mark[1:-1]).groups()
+    inner = r"\.\s?".join(re.escape(part) for part in re.sub(r"\s+", "", abbr).removesuffix(".").split("."))
+    # "[q. v. Suppl. II]": the words after it, their stops now and then left out
+    more = "".join(r"\s*" + re.escape(w).replace(r"\.", r"\.?") for w in more.split())
     return (rf"(?:«/I»)?\s*(?:«I»)?{re.escape(mark[0])}(?:«I»)?{inner}"
-            rf"(?:\.«/I»|«/I»\.|\.){re.escape(mark[-1])}(?:«/I»)?")
+            rf"(?:\.«/I»|«/I»\.|\.){more}{re.escape(mark[-1])}(?:«/I»)?")
 
 
 def _any(patterns) -> str:
@@ -50,10 +52,11 @@ def _any(patterns) -> str:
 
 
 @lru_cache(maxsize=8)
-def _compiled(cues: tuple[ReferenceCue, ...]) -> _Cues:
-    before = [_bracketed(c.mark) for c in cues if c.name == "before"]
-    after = [_words(c.mark) for c in cues if c.name == "after" and not c.small_caps]
-    caps = after + [_words(c.mark) for c in cues if c.small_caps]
+def _compiled(cues: tuple[ReferenceCue, ...], people: bool) -> _Cues:
+    # a book of lives reads the names before its cues whole (`_people`)
+    before = [] if people else [_bracketed(c.mark) for c in cues if c.name == "before"]
+    after = [_phrase(c.mark) for c in cues if c.name == "after" and not c.small_caps]
+    caps = after + [_phrase(c.mark) for c in cues if c.small_caps]
     return _Cues(
         re.compile(_any(before)) if before else None,
         re.compile(rf"\b(?P<cue>{_any(after)})(?P<gap>\s+)"
@@ -65,7 +68,8 @@ def _compiled(cues: tuple[ReferenceCue, ...]) -> _Cues:
 
 def _cues() -> _Cues:
     from wikikit.corpora import current_corpus
-    return _compiled(current_corpus().reference_cues)
+    book = current_corpus()
+    return _compiled(book.reference_cues, book.articles_are_people)
 
 
 def stamp_references(text: str, prev_marker: str = "") -> str:

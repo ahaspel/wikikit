@@ -24,7 +24,7 @@ import json
 import re
 
 from wikikit.corpora import current_corpus
-from wikikit.markers import collapse_links, strip_marker_tokens
+from wikikit.markers import collapse_links, markers_to_text, strip_marker_tokens
 from pathlib import Path
 
 from wikikit.export.sections import match_section
@@ -273,6 +273,7 @@ class LinkResolver:
         if article_index is None:
             article_index = json.loads(ARTICLES_INDEX.read_text(encoding="utf-8"))
         self._openings = openings or {}
+        self._rows, self._people = article_index, None    # lazy: a book of lives
         book = current_corpus()
         #: what the book's own references mean (`Corpus.cite_index`)
         self.cited = (book.cite_index(article_index) if book.cite_index
@@ -496,6 +497,21 @@ class LinkResolver:
             slug = next((s["slug"] for s in self._article_sections(fn)
                          if s.get("title") == part), None)
         return (None, None) if fn == self_fn and slug is None else (fn, slug)
+
+    def resolve_person_named(self, clue: str, self_fn: str):
+        """Whose life a clue names (`xrefs.people`) -> (filename, the words of
+        it that are the name), or (None, None)."""
+        if self._people is None:
+            from wikikit.xrefs.people import PeopleIndex
+            marked = {v for c in current_corpus().reference_cues for v in c.volumes}
+            self._people = PeopleIndex(self._rows, self._plain_text, frozenset(marked))
+        m = re.search(r" \[(\d+)-(\d+)\]$", clue)
+        volumes = tuple(range(int(m[1]), int(m[2]) + 1)) if m else ()
+        return self._people.find(clue[:m.start()] if m else clue, self_fn, volumes)
+
+    def _plain_text(self, fn: str) -> str:
+        d = json.loads((ARTS_DIR / fn).read_text(encoding="utf-8"))
+        return markers_to_text(d.get("body", ""))
 
     # -- 1. sections (a separate pass) --------------------------------------
     def _resolve_sect(self, raw: str):

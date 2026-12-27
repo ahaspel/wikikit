@@ -161,7 +161,7 @@ def build_download(articles_dir: str | None = None,
                     continue
                 to = stable_id_from_filename(x["target_filename"])
                 # A reference in the book's own form (`cited_names`) reads as printed.
-                disp = (_cited_as(x["surface_text"]) if x.get("xref_type") == "cite"
+                disp = (_cited_as(x["surface_text"]) if x.get("xref_type") in ("cite", "person")
                         else (x.get("normalized_target") or "").title())
                 xrefs.append({"to": to, "display": disp})
                 ef.write(json.dumps({"from": aid, "to": to, "display": disp},

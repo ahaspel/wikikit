@@ -827,6 +827,9 @@ def _xrefs_from_body(body, article_id, resolver, fn_to_id=None, self_fn=None):
         elif m["xref_type"] == "cite":
             # The book's own reference, and its own index of what it means.
             fn, section = resolver.resolve_cited(display or m["normalized_target"], self_fn)
+        elif m["xref_type"] == "person":
+            fn, xr.matched_cut = resolver.resolve_person_named(m["display"], self_fn)
+            section = None
         elif m["xref_type"] == "section":
             # The heading the book prints after a name ("see MEXICO: History"):
             # the article the NAME bound (it precedes), at that heading — or
@@ -960,7 +963,7 @@ def _link_xrefs_in_body(body, xrefs, self_stable_id, session,
     # can't work — a legit 2-part display can hold a `|` from an inline `{{IMG:…|…}}`.)
     # `sec` (a printed heading, a section of the name before it) is ours too:
     # unbound, it is prose, never a Wikisource page.
-    _WINDOW_KINDS = ("w", "see", "see_also", "sec", "cite")
+    _WINDOW_KINDS = ("w", "see", "see_also", "sec", "cite", "person")
 
     def _resolve_link(kind, target_text, display) -> str:
         # Normalize before the lookup so a `#section` target collapses to the same

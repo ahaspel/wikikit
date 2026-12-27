@@ -127,6 +127,10 @@ def extract_xrefs(text: str) -> list[dict[str, str]]:
             # The book's own reference (`Corpus.cited_names`), a name entire:
             # the target is what it means, whatever words it is printed in.
             _add(surface, target, "cite", target)
+        elif m.kind == "person":
+            # Someone named before the cue (`Corpus.articles_are_people`); the
+            # target is all the text says of who it is.
+            _add(surface, target, "person", target)
         elif m.kind == "sec":
             # A printed heading after a name, `Name#Heading`: a section of what
             # the name binds, and nothing else (`_xrefs_from_body`).

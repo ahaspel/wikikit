@@ -168,6 +168,9 @@ class Corpus:
     #: prints them, each with the side its article's name stands on
     #: (`xrefs.cues`).  None listed: no words of the text make a reference.
     reference_cues: tuple[ReferenceCue, ...] = ()
+    #: ARE ITS ARTICLES LIVES?  A name before a cue is then a person's, told from
+    #: their namesakes by dates, title and kin (`xrefs.people`).
+    articles_are_people: bool = False
     #: THE BOOK'S OWN CROSS-REFERENCES, where it states them in a form of its
     #: own (Anthon's "(''Vid.'' Leda.)") rather than EB1911's "see" / "q.v.".
     #: ``cited_names(body)`` -> the (start, end) spans of the names cited in an

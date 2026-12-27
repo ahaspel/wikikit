@@ -8,6 +8,7 @@
   "src/wikikit/export/tei.py": "the TEI decoder",
   "src/wikikit/pipeline/stages/elements/__init__.py": "walker + body/sub-sup producers",
   "src/wikikit/pipeline/stages/elements/_references.py": "cross-reference stamps, at the book's cues",
+  "src/wikikit/pipeline/stages/elements/_people.py": "references to people, stamped post-walk (reads block markers as edges no name crosses)",
   "src/wikikit/pipeline/stages/elements/_anchor.py": "anchor producer",
   "src/wikikit/pipeline/stages/elements/_classifier.py": "TITLE peel",
   "src/wikikit/pipeline/stages/elements/_link.py": "link wire form",
