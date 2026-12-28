@@ -206,10 +206,6 @@ class Corpus:
     #: Does the book run its paragraphs on, a long dash between them?  Then each
     #: is shown as a paragraph (`wikikit.render.run_on`); again display only.
     dash_paragraphs: bool = False
-    #: ARTICLES THAT BELONG TOGETHER: ``companions(rows)`` -> {filename:
-    #: (words, filename)} — a line under the heading, "words" linked to the
-    #: other (Anthon's Supplement goes on with the dictionary's articles).
-    companions: Callable[[list], dict] | None = None
     #: Does an article transcribed from its scan say so under its heading, and
     #: that no one has yet proofread it?  A book that is all one transcription
     #: says it once, in its introduction.

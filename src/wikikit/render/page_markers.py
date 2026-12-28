@@ -209,8 +209,9 @@ def marker_positions(html: str, keys, body_span: int = 0) -> list[tuple[int, int
     volume — so `render_article` is a pure function of its payload and no caller
     has to be handed a render input it has no business holding.
 
-    The first key is the page the article opens on and is placed structurally;
-    the rest are located by their signatures.
+    The first key is the page the article opens on and is placed structurally,
+    unless it carries a signature (a heading stands before the page's text);
+    the rest are located by theirs.
     """
     if not keys:
         return []
@@ -227,11 +228,12 @@ def marker_positions(html: str, keys, body_span: int = 0) -> list[tuple[int, int
     span = body_span or (ordered[-1].get("offset", 0) + 1)
     expected = [int(len(letters) * (off / max(1, span))) for off, _pg in pages]
 
-    found = [0] + (locate(letters, sigs[1:], expected[1:]) if len(ordered) > 1 else [])
-    return _place(pages, found, expected, letters, at)
+    first = 0 if sigs[0] else 1
+    found = [0] * first + (locate(letters, sigs[first:], expected[first:]) if len(ordered) > first else [])
+    return _place(pages, found, expected, letters, at, structural=bool(first))
 
 
-def _place(ordered, found, expected, letters, at) -> list[tuple[int, int]]:
+def _place(ordered, found, expected, letters, at, structural=True) -> list[tuple[int, int]]:
     # The next LOCATED position at or after each index — the ceiling a fallback
     # may not cross.  `locate` returns its finds already monotonic, so this is
     # non-decreasing and never sits behind the running floor.
@@ -245,7 +247,7 @@ def _place(ordered, found, expected, letters, at) -> list[tuple[int, int]]:
     out: list[tuple[int, int]] = []
     floor = 0
     for i, ((_off, pg), idx) in enumerate(zip(ordered, found)):
-        if i == 0:
+        if i == 0 and structural:
             # The article's own first page: STRUCTURAL, at the body's start.
             # Not `at[0]`, which is the first LETTER — that would put the marker
             # after any opening punctuation (PHYLLOXERA's body begins "(Gr. …",
@@ -274,6 +276,23 @@ def _place(ordered, found, expected, letters, at) -> list[tuple[int, int]]:
     return out
 
 
+#: Letters a line of an article holds, near enough: two pages opening within one
+#: line would print their numbers over each other in the margin.
+LINE = 100
+_NEW_LINE_RE = re.compile(r"<(?:p|div|table|tr|li|h\d|br|ul|ol)\b", re.I)
+
+
+def _drops(html: str, spots: list[tuple[int, int]]) -> list[int]:
+    """How many numbers stand above each marker's on the same line: 0 but for
+    a page that turns within a line of the one before."""
+    drops = [0] * len(spots)
+    for i in range(1, len(spots)):
+        gap = html[spots[i - 1][0]:spots[i][0]]
+        if not _NEW_LINE_RE.search(gap) and len(_TAG_RE.sub("", gap)) < LINE:
+            drops[i] = drops[i - 1] + 1
+    return drops
+
+
 def inject(html: str, keys, ctx, body_span: int = 0) -> str:
     """Insert the page markers into rendered `html`.
 
@@ -299,15 +318,17 @@ def inject(html: str, keys, ctx, body_span: int = 0) -> str:
     scan_url = getattr(ctx, "scan_url", "scans.html")
 
     spots = marker_positions(html, keys, body_span)
+    drops = _drops(html, spots)
     # `spots` is in page order, so the index IS the tie-break.
     back_to_front = sorted(enumerate(spots), key=lambda t: (t[1][0], t[0]),
                            reverse=True)
-    for _seq, (char_idx, page) in back_to_front:
+    for seq, (char_idx, page) in back_to_front:
         pg = str(page)
+        under = f' style="margin-top:{drops[seq] * 1.1:.1f}em"' if drops[seq] else ""
         cls = "page-marker unproofed" if pg in unproofed else "page-marker"
         if epub is not None:
             # EPUB drops scans, so the boundary stays as a non-linked indicator.
-            tag = (f'<span class="{cls}" data-page="{pg}" data-vol="{vol}">'
+            tag = (f'<span class="{cls}" data-page="{pg}" data-vol="{vol}"{under}>'
                    f'</span>')
         else:
             # the page's level, in Wikisource's words: 2 is "problematic"
@@ -317,6 +338,6 @@ def inject(html: str, keys, ctx, body_span: int = 0) -> str:
                      if pg in unproofed else
                      f"{where} {pg} — click to view scan")
             tag = (f'<a class="{cls}" data-page="{pg}" data-vol="{vol}" '
-                   f'title="{title}" href="{scan_url}"></a>')
+                   f'title="{title}" href="{scan_url}"{under}></a>')
         html = html[:char_idx] + tag + html[char_idx:]
     return html

@@ -12,7 +12,7 @@
   .back-bar a { color: var(--link); text-decoration: none; }
   .back-bar a:hover { text-decoration: underline; }
   .header { text-align: center; margin-bottom: 20px; }
-  .header h1 { font-size: 1.3rem; margin: 0; }
+  .header h2 { font-size: 1.25rem; font-weight: normal; font-variant: small-caps; letter-spacing: 0.06em; color: #5c4a32; margin: 10px 0 0; }
   .header .subtitle { color: var(--muted); font-size: 0.9rem; }
   .nav { text-align: center; margin: 16px 0; }
   .nav button { font-family: @@if own_face@@@@text_face|css@@, @@end@@Georgia, serif; font-size: 1.5rem; padding: 6px 18px; margin: 0 4px;
@@ -36,7 +36,8 @@
   <a id="backLink" href="index.html">&larr; Back to index</a>
 </div>
 <div class="header">
-  <h1 id="title">Page Scans</h1>
+  @@masthead@@
+  <h2 id="title">Page Scans</h2>
   <div class="subtitle" id="subtitle"></div>
 </div>
 <div class="nav">

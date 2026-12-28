@@ -43,8 +43,8 @@ import re
 from wikikit.corpora import brand, current_corpus
 from wikikit.render.article import dedupe_anchor_id
 from wikikit.render.inline import commons_url
-from wikikit.util.strings import page_range
-from wikikit.markers import (DHR_RE, DHRI_RE, FN_OPEN_RE as _FN_OPEN,
+from wikikit.util.strings import also_printed, page_range
+from wikikit.markers import (centred_apart, DHR_RE, DHRI_RE, FN_OPEN_RE as _FN_OPEN,
                                 IMG_PARTS_RE, TR_OPEN_RE as _TR_OPEN,
                                 balanced_end, marker_open,
                                 heading_echo_end, parse_img_meta,
@@ -413,7 +413,10 @@ def _tables(t: str) -> str:
     def cell(el):
         def render(m, inner):
             a = _kv(m.group(1) or "")
-            at = "".join(f' {k}="{_att(a[k])}"' for k in ("cols", "rows") if k in a)
+            at = "".join(f' {k}="{_att(a[n])}"' for n, k in (("colspan", "cols"), ("rowspan", "rows")) if n in a)
+            # a line printed at a cell's edge is the page's: a tree is made of them
+            lines = ";".join(s.strip() for s in a.get("style", "").split(";") if s.strip().startswith("border"))
+            at += "".join([' style="', _att(lines), '"']) if lines else ""
             role = ' role="label"' if el == "TH" else ""
             return f"<cell{role}{at}>{_blocks(inner)}</cell>"
         return render
@@ -572,7 +575,7 @@ def _header(article: dict) -> str:
     t = article.get("title") or ""
     vol, ps, pe = article.get("volume"), article.get("page_start"), article.get("page_end")
     aid = article.get("stable_id") or ""
-    pages = page_range(ps, pe)
+    pages = "; ".join([page_range(ps, pe), *also_printed(article)])
     authors = "".join(
         f'<author ref="#{_att(c.get("slug") or "")}">{escape_body(c.get("full_name") or "")}'
         f"</author>" for c in article.get("contributors") or [])
@@ -609,7 +612,7 @@ def _header(article: dict) -> str:
 
 def article_to_tei(article: dict) -> str:
     """One article as a standalone TEI-P5 document."""
-    body = escape_body(article.get("body") or "")
+    body = escape_body(centred_apart(article.get("body") or ""))
     notes: list[str] = []
     body = sub_balanced(body, _TITLE_OPEN, "«/TITLE»",
                         lambda m, inner: notes.append(_notes_in(inner)) or "")

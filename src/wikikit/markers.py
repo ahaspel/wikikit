@@ -183,6 +183,17 @@ def marker_open(name: str, attrs: str) -> str:
     return f"«{name}[{attrs}]»"
 
 
+_CTR_AFTER = _re.compile(r"(?:(?<=[^\s»}>])|(?<=«/I»)|(?<=«/B»))(?=(?:«DIV\[[^«»]*\]»)?«CTR»)")
+_CTR_BEFORE = _re.compile(r"«/CTR»(?=[^\s«{}]|«(?:I|B|SC|LN|ANCHOR|SPAN)\b)")
+
+
+def centred_apart(body: str) -> str:
+    """A centred line stands alone on a page of HTML, whose block it is.  Where
+    the markup has no such block (Markdown, TEI) and the text runs straight on
+    to it or from it, the line's ends are said."""
+    return _CTR_BEFORE.sub("«/CTR»«BR»", _CTR_AFTER.sub("«BR»", body))
+
+
 # ── The «SEC» heading ECHO ───────────────────────────────────────────────────
 #
 # «SEC:slug|name» is a POINT marker carrying the name; the VISIBLE heading is

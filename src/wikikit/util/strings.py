@@ -317,3 +317,10 @@ def page_range(page_start, page_end) -> str:
     a = "" if page_start is None else str(page_start)
     b = "" if page_end is None else str(page_end)
     return f"p. {a}" if a == b else f"pp. {a}–{b}"
+
+
+def also_printed(article: dict) -> list[str]:
+    """Where else in the book an article's text stands, each as it is cited
+    ("Supplement, p. 1409"): what a book's build read into it."""
+    return [f'{more["words"]}, {page_range(more["pages"][0], more["pages"][-1])}'
+            for more in article.get("also_printed") or []]

@@ -24,7 +24,7 @@ PAGES = Path(__file__).resolve().parent / "pages"
 #: The book's names a page may ask for — the only tokens `fill` accepts.
 FIELDS = frozenset({"work_name", "edition_label", "monogram", "search_key",
                     "search_index", "analytics_code", "volume_scans_url",
-                    "contributor_example", "root", "text_face", "monogram_mark"})
+                    "contributor_example", "root", "text_face", "masthead"})
 
 #: What the engine's pages link to that only the book can supply.
 BOOK_PAGES = frozenset({"home.html", "ancillary.html", "favicon.svg"})
@@ -113,6 +113,35 @@ def monogram_mark(letters: str) -> str:
             f'fill="currentColor" style="letter-spacing:-0.3px">{_html(letters)}</text>')
 
 
+def masthead() -> str:
+    """The badge and the book's name, linked home: the head of every page, the
+    engine's and the book's own, with the page's name under it (user, 2026-12-28)."""
+    corpus = current_corpus()
+    return (
+        '<h1 style="margin: 0; font-variant: normal; letter-spacing: 0.02em; font-size: 1.3rem; font-style: italic; color: #5c4a32;">'
+        f'<a href="{_html(corpus.need("root"))}/home.html" style="color: inherit; text-decoration: none; font-style: normal;">'
+        '<svg viewBox="0 0 32 32" width="32" height="32" style="vertical-align: middle; margin-right: 10px;" aria-hidden="true">'
+        '<rect x="1" y="1" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1"/>'
+        '<rect x="3.5" y="3.5" width="25" height="25" fill="none" stroke="currentColor" stroke-width="0.6"/>'
+        f'{monogram_mark(corpus.need("monogram"))}</svg>'
+        f'<span style="font-style: italic;">{_html(corpus.need("work_name"))}, {_html(corpus.need("edition_label"))}</span></a></h1>')
+
+
+def page_head(name: str, links: list[tuple[str, str]]) -> str:
+    """The head of a page the book writes itself: `masthead`, its links, and
+    the page's own name (HTML) beneath."""
+    row = "\n        &nbsp;&middot;&nbsp;\n".join(f'        <a href="{to}">{words}</a>' for words, to in links)
+    return (
+        '<div style="display: flex; flex-wrap: wrap; gap: 6px 20px; align-items: center; justify-content: space-between; margin-bottom: 12px;">\n'
+        f'      {masthead()}\n      <div style="font-size: 0.9rem;">\n{row}\n      </div>\n    </div>\n    '
+        f'{PAGE_NAME.format(name)}')
+
+
+#: As the engine's index and contributors pages print it.
+PAGE_NAME = ('<h2 style="margin: 0 0 14px; font-size: 1.25rem; font-weight: normal; font-variant: small-caps; '
+             'letter-spacing: 0.06em; color: #5c4a32;">{}</h2>')
+
+
 def fill(text: str, source: str) -> str:
     """One engine page with the book's names in place of its tokens.
 
@@ -124,8 +153,8 @@ def fill(text: str, source: str) -> str:
         name, form = m.groups()
         if name not in FIELDS:
             raise KeyError(f"{source}: @@{name}@@ is not a site field")
-        if name == "monogram_mark":
-            return monogram_mark(corpus.need("monogram"))
+        if name == "masthead":
+            return masthead()
         value = corpus.need(name)
         if form == "|css":
             return value

@@ -1432,7 +1432,7 @@
   <div class="page">
     <div class="card">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-        <h1 style="margin: 0; font-variant: normal; letter-spacing: 0.02em; font-size: 1.3rem; font-style: italic; color: #5c4a32;"><a href="@@root@@/home.html" style="color: inherit; text-decoration: none; font-style: normal;"><svg viewBox="0 0 32 32" width="32" height="32" style="vertical-align: middle; margin-right: 10px;" aria-hidden="true"><rect x="1" y="1" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1"/><rect x="3.5" y="3.5" width="25" height="25" fill="none" stroke="currentColor" stroke-width="0.6"/>@@monogram_mark@@</svg><span style="font-style: italic;">@@work_name@@, @@edition_label@@</span></a></h1>
+        @@masthead@@
         <div style="font-size: 0.9rem;">
           <a href="@@root@@/index.html" style="color: var(--link); text-decoration: none;">Articles</a>
 @@if topics@@          &nbsp;&middot;&nbsp;
@@ -1691,11 +1691,14 @@
         if (!leafMap) return;
         const vmap = leafMap[String(article.volume)];
         if (!vmap || !article.leaf_start || !article.leaf_end) return;
-        for (let leaf = article.leaf_start; leaf <= article.leaf_end; leaf++) {
-          const p = vmap[String(leaf)];
-          // a page is what the book prints: 89, or 89* for one set in after it
-          if (p != null && !(p in printedToLeaf)) {
-            printedToLeaf[p] = leaf;
+        // its own run of pages, and any others it goes on to (a supplement's)
+        for (const run of [article, ...(article.also_printed || [])]) {
+          for (let leaf = run.leaf_start; leaf <= run.leaf_end; leaf++) {
+            const p = vmap[String(leaf)];
+            // a page is what the book prints: 89, or 89* for one set in after it
+            if (p != null && !(p in printedToLeaf)) {
+              printedToLeaf[p] = leaf;
+            }
           }
         }
       }
@@ -1834,11 +1837,12 @@
       app.innerHTML = `<div class="card"><div class="message error">${escapeHtml(message)}</div></div>`;
     }
 
-    function scanUrl(article) {
+    function scanUrl(article, page) {
       const back = encodeURIComponent(location.href);
       const base = '@@root|js@@/scans.html';
-      const start = article.leaf_start;
-      const end = article.leaf_end;
+      const run = (article.also_printed || []).find(r => r.pages.includes(String(page))) || article;
+      const start = run.leaf_start;
+      const end = run.leaf_end;
       return `${base}?vol=${article.volume}&start=${start}&end=${end}&label=${encodeURIComponent(article.title)}&back=${back}`;
     }
 
@@ -1873,7 +1877,7 @@
       const su = scanUrl(article);
       root.querySelectorAll('a[href*="scans.html"]').forEach(a => {
         const page = a.dataset.page;
-        a.setAttribute("href", page ? `${su}&pinit=${page}` : su);
+        a.setAttribute("href", page ? `${scanUrl(article, page)}&pinit=${page}` : su);
       });
     }
 
@@ -2091,6 +2095,12 @@
         }
 
         const article = await response.json();
+        // An address whose article was joined to another leads to it.
+        if (article.moved_to) {
+          const part = article.section ? "#section-" + article.section : location.hash;
+          location.replace(articleUrl(article.moved_to) + location.search + part);
+          return;
+        }
         // Derive filename from path so topicMap lookup works
         const fnMatch = path.match(/([^/]+\.json)$/);
         if (fnMatch) article.filename = fnMatch[1];

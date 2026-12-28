@@ -138,6 +138,8 @@ def build_download(articles_dir: str | None = None,
     # count downstream still looks right ([[feedback_honesty_surface_failures]]).
     from wikikit.export.corpus import load_corpus
     payloads, _ = load_corpus(arts, require=("body",))
+    if not any(d.get("also_printed") for d in payloads.values()):
+        absent.add("also_printed")
     with (out / "articles.jsonl").open("w", encoding="utf-8") as af, \
          (out / "xref_edges.jsonl").open("w", encoding="utf-8") as ef:
         for fp, d in sorted(payloads.items()):
@@ -179,6 +181,7 @@ def build_download(articles_dir: str | None = None,
                 "volume": d.get("volume"),
                 "page_start": d.get("page_start"),
                 "page_end": d.get("page_end"),
+                "also_printed": [{"in": m["words"], "pages": m["pages"]} for m in d.get("also_printed") or []],
                 "word_count": d.get("word_count"),
                 "url": f"{brand("site")}/article/{aid}",
                 "categories": reverse.get(fp.name, []),

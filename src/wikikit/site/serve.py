@@ -191,6 +191,8 @@ class Handler(http.server.SimpleHTTPRequestHandler):
                              ("/data/images/", corpus.images())):
             if path.startswith(prefix):
                 folder, rest = home.as_posix(), path[len(prefix):]
+                if (corpus.derived("moved") / rest).is_file():      # an article joined to another
+                    folder = corpus.derived("moved").as_posix()
                 break
         else:
             if path.startswith("/data/") and path.endswith(".json") and path.count("/") == 2:

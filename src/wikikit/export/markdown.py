@@ -54,7 +54,8 @@ from __future__ import annotations
 
 import re
 
-from wikikit.markers import (FN_OPEN_RE as _FN_OPEN,
+from wikikit.export.drawn import Cell, draw
+from wikikit.markers import (FN_OPEN_RE as _FN_OPEN, centred_apart, markers_to_text,
                                 OL_OPEN_RE,
                                 TR_OPEN_RE as _TR_OPEN,
                                 balanced_end as _balanced_end,
@@ -224,6 +225,8 @@ def _table_to_gfm(opener: str, inner: str, ctx: _Ctx) -> str:
     grids) can't be expressed in GFM, so it falls back to HTML (which GFM allows
     and agents parse).
     """
+    if "table-layout:fixed" in opener:
+        return f"\n\n```text\n{_drawn(inner)}\n```\n\n"
     if _TABLE_OPEN.search(inner):
         # The HTML fallback keeps «CAPTION» as <caption>; only the GFM path below
         # has nowhere to put it.
@@ -296,6 +299,16 @@ def _spans_of(text: str, open_re: re.Pattern, close: str | None):
             return
         yield m, text[m.end():end - len(tok)]
         i = end
+
+
+def _drawn(inner: str) -> str:
+    """A table that is a diagram, its lines the edges of its cells."""
+    def cell(m: re.Match, content: str) -> Cell:
+        a = dict(p.split(":", 1) for p in (m.group(2) or "").split("|") if ":" in p)
+        return Cell(_flatten(markers_to_text(content)).strip("\u00a0 "), a.get("style", ""),
+                    int(a.get("colspan", 1)), int(a.get("rowspan", 1)))
+    return draw([[cell(m, content) for m, content in _spans_of(tr, _CELL_OPEN, None)]
+                 for _m, tr in _spans_of(inner, _TR_OPEN, "«/TR»")])
 
 
 def _nested_table_html(opener: str, inner: str, ctx: _Ctx) -> str:
@@ -422,7 +435,7 @@ def _strip_math(s: str, ctx: _Ctx) -> str:
 def body_to_markdown(body: str) -> str:
     """Render a marker-stream ``body`` to GitHub-Flavored Markdown."""
     ctx = _Ctx()
-    text = _convert(body, ctx)
+    text = _convert(centred_apart(body), ctx)
     text = re.compile(r"\n{3,}").sub("\n\n", text).strip()
     if ctx.notes:
         text += "\n\n" + "\n".join(f"[^{i + 1}]: {b}"

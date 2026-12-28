@@ -68,3 +68,17 @@ def test_downloads_and_scans_are_offered_only_where_there_are_some(monkeypatch, 
 def test_three_letters_go_down_the_badge_and_two_across_it():
     assert B.monogram_mark("DNB").count("<text ") == 3
     assert ">EB</text>" in B.monogram_mark("EB") and 'font-size="16"' in B.monogram_mark("EB")
+
+
+def test_every_page_of_a_book_has_the_one_head(monkeypatch):
+    monkeypatch.setattr(B, "current_corpus", lambda: dataclasses.replace(
+        BARE, work_name="A Dictionary", edition_label="Second Edition", monogram="A"))
+    head = B.masthead()
+    assert "A Dictionary, Second Edition</span></a></h1>" in head and "/home.html" in head
+    assert B.fill("@@masthead@@", "t") == head
+    own = B.page_head("Preface", [("Articles", "/index.html"), ("Download", "/download.html")])
+    assert head in own and ">Preface</h2>" in own and own.index("/download.html") < own.index("Preface")
+    for page in ("index", "contributors", "viewer", "scans"):
+        assert (B.PAGES / f"{page}.html").read_text(encoding="utf-8").count("@@masthead@@") == 1
+    # the engine's own page name is set as a book's is
+    assert B.PAGE_NAME.format("Articles") in (B.PAGES / "index.html").read_text(encoding="utf-8")

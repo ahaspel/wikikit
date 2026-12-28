@@ -76,9 +76,13 @@ def files() -> list[File]:
     images = corpus.images()
     out += [File(f"data/images/{p.relative_to(images).as_posix()}", p, SHORT)
             for p in sorted(images.rglob("*")) if p.is_file()]
-    out += [File(f"data/articles/{name}", articles / name, KEPT if name in built else FRESH,
+    # the articles, then the addresses of any joined to others, each leading to its own
+    moved = [p.name for p in sorted(corpus.derived("moved").glob("*.json"))]
+    out += [File(f"data/articles/{name}", home / name, KEPT if name in built else FRESH,
                  zipped=name == "index.json")
-            for name in (*sorted(built), "contributors.json", "index.json") if (articles / name).is_file()]
+            for home, names in ((articles, (*sorted(built), "contributors.json", "index.json")),
+                                (corpus.derived("moved"), moved))
+            for name in names if (home / name).is_file()]
     out += [File(f"data/{name}.json", corpus.derived(f"{name}.json"), FRESH)
             for name in LISTS if corpus.derived(f"{name}.json").is_file()]
     if corpus.has_data("maps.json"):
@@ -156,9 +160,10 @@ def index_search() -> None:
                 tar.add(p, p.name)
         subprocess.run(["scp", *ssh, bundle.name, f"{at}:{folder}.tgz"], cwd=tmp, check=True)
     # A folder of its own: the other books' articles and programs are beside it.
+    # Last time's copies go first, or an article since joined to another is still found.
     subprocess.run(["ssh", *ssh, at, f"""set -eu
       test "$(df --output=avail -m / | tail -1)" -gt 800 || {{ echo 'STOPPED: under 800 MB free'; exit 1; }}
-      mkdir -p {folder} && tar -xzf {folder}.tgz -C {folder} && rm {folder}.tgz && cd {folder}
+      mkdir -p {folder} && rm -rf {folder}/articles && tar -xzf {folder}.tgz -C {folder} && rm {folder}.tgz && cd {folder}
       export MEILI_MASTER_KEY="$(cat ~/.meili_master_key)" MEILI_INDEX={index} ARTICLES_DIR=articles
       python3 index_search.py && python3 search_key.py"""], check=True)
 

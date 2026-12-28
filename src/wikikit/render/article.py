@@ -116,7 +116,7 @@ def _render_title_h1(marker, ctx):
 # verified identical across all 21,343 section titles — and equivalence today is
 # not the point: the render's anchors and the export's TOC links must move
 # together, which two copies cannot guarantee.
-from wikikit.util.strings import page_range
+from wikikit.util.strings import also_printed, page_range
 from wikikit.util.strings import section_slug as _section_slug
 
 
@@ -409,12 +409,12 @@ def _contain(fragment):
 
 #: A part the book numbers, run on after a dash (or where one has worn away
 #: after a bracket): `stamp_article_parts`' anchor.
-_RUN_ON_PART_RE = re.compile(r"(?:\s*—\s*|(?<=\.\))\s)(?=«ANCHOR:[ivxl]+\|[IVXL]+»)")
+_RUN_ON_PART_RE = re.compile(r"(?:\s*—\s*|(?<=\.\))\s)(?=«ANCHOR:(?:supplement-)?[ivxl]+\|(?:Supplement )?[IVXL]+»)")
 
 
 #: The paragraph such a part opens: a section of the article, not one more
 #: paragraph of its running text, so the stylesheets set it flush.
-_PART_P_RE = re.compile(r'<p>(?=<span id="section-[ivxl]+" class="section-anchor"></span>[IVXL]+\b)')
+_PART_P_RE = re.compile(r'<p>(?=<span id="section-(?:supplement-)?[ivxl]+" class="section-anchor"></span>[IVXL]+\b)')
 
 
 def _render_body(article, ctx):
@@ -601,6 +601,12 @@ def render_article(article, *, target="site", epub_bundled=None):
     # Site links the citation to the page scan; EPUB drops scans, so it's plain text.
     citation = (place if epub_bundled is not None
                 else f'<a href="{ctx.scan_url}" style="color: #6b5e4f;">{place}</a>')
+    # Pages elsewhere in the book that it goes on to, read into it (a book's
+    # build adds `also_printed`: Anthon's Supplement): "p. 10; Supplement, p. 1409".
+    for more, words in zip(article.get("also_printed") or [], also_printed(article)):
+        there = escape_html(words)
+        citation += "; " + (there if epub_bundled is not None else
+                            f'<a href="{ctx.scan_url}" data-page="{more["pages"][0]}" style="color: #6b5e4f;">{there}</a>')
 
     contrib_html = ""
     if contributors:
@@ -642,12 +648,6 @@ def render_article(article, *, target="site", epub_bundled=None):
             f'<a href="{_article_url(p["filename"], epub_bundled)}">Plate {_ROMAN[i] if i < len(_ROMAN) else i + 1}</a>'
             for i, p in enumerate(plates))
         plates_html = f'<div class="contributors">Plates: {links}</div>'
-
-    companion = article.get("companion")
-    if companion:
-        plates_html += (f'<div class="contributors"><a href="'
-                        f'{_article_url(companion["filename"], epub_bundled)}">'
-                        f'{escape_html(companion["words"])}</a></div>')
 
     sq = article.get("source_quality") or {}
     source_notice = ""
