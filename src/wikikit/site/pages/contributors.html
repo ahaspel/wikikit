@@ -233,7 +233,11 @@
 
         const creds = c.credentials ? `, ${c.credentials}` : "";
         let desc = "";
-        if (c.description) {
+        if (c.description_source) {
+          // Another book's word for who they were, credited and linked.
+          const from = `<a href="${escapeHtml(c.description_source.url)}" style="color: var(--link);">${escapeHtml(c.description_source.label)}</a>`;
+          desc = `<div class="contributor-desc">${c.description ? `${escapeHtml(c.description)} (${from})` : `See ${from}.`}</div>`;
+        } else if (c.description) {
           let descText = c.description.replace(/See the biographical article[,:.]?\s*.*/i, "").trim();
           if (c.bio_article_filename) {
             const bioLink = `<a href="${viewerUrl(c.bio_article_filename)}" style="color: var(--link);">(See biographical article.)</a>`;
@@ -247,7 +251,7 @@
           <div class="contributor" id="${escapeHtml(c.slug || "")}">
             <span class="contributor-name">${escapeHtml(c.display_name || c.full_name)}</span>
             <span class="contributor-initials">(${escapeHtml(c.initials)})</span>
-            <div style="color: var(--muted); font-size: 0.9rem;">${creds ? escapeHtml(creds.substring(2)) : ""}${creds ? " \u00b7 " : ""}${c.articles.length} article${c.articles.length !== 1 ? "s" : ""}</div>
+            <div style="color: var(--muted); font-size: 0.9rem;">${creds ? escapeHtml(creds.substring(2)) : ""}${creds ? " \u00b7 " : ""}${c.articles.length} article${c.articles.length !== 1 ? "s" : ""}${c.volumes ? ` \u00b7 ${escapeHtml(c.volumes)}` : ""}</div>
             ${desc}
             <ul class="article-list">${articleLinks}</ul>
           </div>
