@@ -24,7 +24,7 @@ PAGES = Path(__file__).resolve().parent / "pages"
 #: The book's names a page may ask for — the only tokens `fill` accepts.
 FIELDS = frozenset({"work_name", "edition_label", "monogram", "search_key",
                     "search_index", "analytics_code", "volume_scans_url",
-                    "contributor_example", "root", "text_face", "monogram_size"})
+                    "contributor_example", "root", "text_face", "monogram_mark"})
 
 #: What the engine's pages link to that only the book can supply.
 BOOK_PAGES = frozenset({"home.html", "ancillary.html", "favicon.svg"})
@@ -74,7 +74,8 @@ def _book_has(name: str) -> bool:
         if name == "downloads":
             return (folder / "download.html").is_file()
         return (folder / FACE).is_file() == (name == "own_face")
-    return {"volumes": len(corpus.pages) != 1, "one_volume": len(corpus.pages) == 1,
+    return {"volumes": len(corpus.pages) != 1, "one_alphabet": corpus.one_alphabet, "one_order": not corpus.one_alphabet,
+            "letters": len(corpus.pages) == 1 or corpus.one_alphabet,
             "contributors": corpus.bind_contributors is not None,
             "plates": corpus.is_plate is not None,
             "no_scans": not (book_root() / corpus.derived("scans")).is_dir(),
@@ -100,6 +101,18 @@ def _js(value: str) -> str:
     return json.dumps(value)[1:-1].replace("</", "<\\/")
 
 
+def monogram_mark(letters: str) -> str:
+    """The letters inside the header's 32-unit badge.  Three do not fit across
+    it, so they go down it on the diagonal, bold (the DNB; user, 2026-12-28)."""
+    if len(letters) == 3:
+        return "".join(
+            f'<text x="{x}" y="{y}" text-anchor="middle" font-family="Georgia, serif" font-size="10.5" '
+            f'font-weight="bold" fill="currentColor">{_html(c)}</text>'
+            for c, x, y in zip(letters, (9.5, 16, 22.7), (12.6, 19.7, 26.8)))
+    return ('<text x="16" y="22" text-anchor="middle" font-family="Georgia, serif" font-size="16" '
+            f'fill="currentColor" style="letter-spacing:-0.3px">{_html(letters)}</text>')
+
+
 def fill(text: str, source: str) -> str:
     """One engine page with the book's names in place of its tokens.
 
@@ -111,8 +124,9 @@ def fill(text: str, source: str) -> str:
         name, form = m.groups()
         if name not in FIELDS:
             raise KeyError(f"{source}: @@{name}@@ is not a site field")
-        # the badge is a small square: three letters are set smaller than two
-        value = ("16" if len(corpus.need("monogram")) < 3 else "11") if name == "monogram_size" else corpus.need(name)
+        if name == "monogram_mark":
+            return monogram_mark(corpus.need("monogram"))
+        value = corpus.need(name)
         if form == "|css":
             return value
         return _js(value) if form else _html(value)

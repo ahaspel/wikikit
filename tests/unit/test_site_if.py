@@ -6,7 +6,7 @@ import pytest
 import wikikit.site.build as B
 from fixture_book import BARE
 
-TEXT = "a@@if volumes@@ vol@@end@@@@if one_volume@@ letter@@end@@@@if contributors@@ by@@end@@ z"
+TEXT = "a@@if volumes@@ vol@@end@@@@if letters@@ letter@@end@@@@if contributors@@ by@@end@@ z"
 
 
 @pytest.mark.parametrize("pages, bind, want", [
@@ -17,6 +17,12 @@ def test_a_part_is_kept_for_a_book_that_has_the_thing(monkeypatch, pages, bind, 
     book = dataclasses.replace(BARE, pages=pages, bind_contributors=bind)
     monkeypatch.setattr(B, "current_corpus", lambda: book)
     assert B.fill(TEXT, "t") == want
+
+
+def test_one_alphabet_over_many_volumes_offers_both_letters_and_volumes(monkeypatch):
+    book = dataclasses.replace(BARE, pages={1: 10, 2: 10}, one_alphabet=True)
+    monkeypatch.setattr(B, "current_corpus", lambda: book)
+    assert B.fill(TEXT, "t") == "a vol letter z"
 
 
 def test_a_condition_it_does_not_know_and_one_left_open_are_errors():
@@ -48,12 +54,17 @@ def test_a_books_own_page_gets_the_library_line_where_it_asks(tmp_path):
 
 
 def test_downloads_and_scans_are_offered_only_where_there_are_some(monkeypatch, tmp_path):
-    text = "@@if downloads@@get @@end@@@@if no_scans@@hidden @@end@@@@monogram@@ @@monogram_size@@"
+    text = "@@if downloads@@get @@end@@@@if no_scans@@hidden @@end@@@@monogram@@"
     monkeypatch.setattr(B, "current_corpus", lambda: dataclasses.replace(BARE, site_dir="site", monogram="DNB"))
     monkeypatch.setattr(B, "book_root", lambda: tmp_path)
     (tmp_path / "site").mkdir()
-    assert B.fill(text, "t") == "hidden DNB 11"
+    assert B.fill(text, "t") == "hidden DNB"
     (tmp_path / "site" / "download.html").write_text("", encoding="utf-8")
     (tmp_path / B.current_corpus().derived("scans")).mkdir(parents=True)
     monkeypatch.setattr(B, "current_corpus", lambda: dataclasses.replace(BARE, site_dir="site", monogram="EB"))
-    assert B.fill(text, "t") == "get EB 16"
+    assert B.fill(text, "t") == "get EB"
+
+
+def test_three_letters_go_down_the_badge_and_two_across_it():
+    assert B.monogram_mark("DNB").count("<text ") == 3
+    assert ">EB</text>" in B.monogram_mark("EB") and 'font-size="16"' in B.monogram_mark("EB")

@@ -97,6 +97,7 @@ def extract_xrefs(text: str) -> list[dict[str, str]]:
             "normalized_target": normalized,
             "xref_type": xref_type,
             "display": display,
+            "target": target,               # as written, `(DNB00)` and `w:` kept
         }
         if window:
             rec["window"] = True

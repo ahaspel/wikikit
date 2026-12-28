@@ -186,6 +186,11 @@ class Corpus:
     #: Both or neither.
     cited_names: Callable[[str], list] | None = None
     cite_index: Callable[[list], Callable[[str, str], str | tuple | None]] | None = None
+    #: THE BOOK'S LAST WORD ON A TRANSCRIBER'S LINK, whose target can say outright
+    #: what it means (`[[Hastings, Selina (DNB00)|…]]`): ``settle_link(rows)``
+    #: returns ``settle(target, picked)`` -> the filename to link, or None for no
+    #: link.  ``picked`` is the resolver's own answer (or None).
+    settle_link: Callable[[list], Callable[[str, str | None], str | None]] | None = None
     #: THE PARTS OF AN ARTICLE the book numbers in its running text (Anthon's
     #: "—II. A king of Thebes"): ``article_parts(body)`` -> [(position, name)]
     #: over the walked body.  Each is an anchor `cite_index` can name.
@@ -194,6 +199,10 @@ class Corpus:
     #: runs them on, a dash between: eight men called Achilles in one paragraph.
     #: A matter of display: the text keeps the dash, the page breaks there.
     parts_apart: bool = False
+    #: The volumes do not run through one alphabet (supplements begin again at
+    #: A), but the site browses them as one: the book's build gives each article
+    #: its place, `order` in the index, and volumes.json where each letter starts.
+    one_alphabet: bool = False
     #: Does the book run its paragraphs on, a long dash between them?  Then each
     #: is shown as a paragraph (`wikikit.render.run_on`); again display only.
     dash_paragraphs: bool = False
@@ -259,6 +268,9 @@ class Corpus:
     #: print makes no difference, Wikisource's transcribers and our readings
     #: mixed the two (vol 28 p. 427: “long” beside "overtides").
     curly_quotes: bool = False
+    #: The same for the straight ' of a book that quotes with ‘…’, its apostrophes
+    #: with them (`single_quotes.curly_singles`): the DNB (user, 2026-12-28).
+    curly_singles: bool = False
     #: OUR READINGS' MARKS — True: each page we transcribe has its quotation
     #: marks and its apostrophes set curly as it is read (`supplied.curly_marks`):
     #: the book prints them so, and a straight ' beside '' or ''' is the

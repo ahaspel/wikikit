@@ -278,6 +278,8 @@ class LinkResolver:
         #: what the book's own references mean (`Corpus.cite_index`)
         self.cited = (book.cite_index(article_index) if book.cite_index
                       else lambda name, self_fn: None)
+        #: its last word on a transcriber's link (`Corpus.settle_link`)
+        self.settle = book.settle_link(article_index) if book.settle_link else None
         #: articles that belong together (`Corpus.companions`)
         self.companions = book.companions(article_index) if book.companions else {}
         arts = [e for e in article_index if e.get("article_type") == "article"]

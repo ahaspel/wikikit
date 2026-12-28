@@ -90,6 +90,7 @@ def test_every_field_is_read_by_something():
     #   cited_names, article_parts  elements._book_refs — the book's own
     #               references, and the numbered parts they point to
     #   parts_apart  render.article — a line of its own for each numbered part
+    #   one_alphabet  site.build — the list page browses the volumes as one alphabet
     #   dash_paragraphs  render.article — the paragraphs a book runs on, a dash between
     #   transcription_notice  render.article, export.tei — the line under a heading
     #   transcriber  export.tei, export.download — the TEI edition's credit
@@ -98,6 +99,7 @@ def test_every_field_is_read_by_something():
     #   author      epub.build — dc:creator
     #   dataset_repo  export.huggingface — where the dataset goes
     #   search_example  epub.build — the full-text search box
+    #   settle_link  link_resolver.LinkResolver — the last word on a transcriber's link
     #   cite_index, companions  link_resolver.LinkResolver — what they mean; pairs
     #   article_end, addresses_by_place  super_detect.detect_boundaries — an
     #               article short of the next's start; an address without its title
@@ -111,6 +113,7 @@ def test_every_field_is_read_by_something():
     #   scan_constructs  wikikit.scan.vocabulary.constructs — the book's own transcription markup
     #   supplied_replaces_text_at  source_pages.prefer — the level our page needs to replace text
     #   curly_quotes  preprocess.preprocess — straight quotation marks set curly
+    #   curly_singles  preprocess.preprocess — straight single marks and apostrophes set curly
     #   curly_readings  supplied.build_payload — our readings set curly as read
     #   captions_small  supplied.build_payload — our readings' captions set small
     #   text_rules  supplied.book_rules (reassemble, set_page_text, desk.apply_pages)
@@ -124,12 +127,12 @@ def test_every_field_is_read_by_something():
     #               of the engine's site pages
     #   site_dir    site.build — the book's own pages, served beside them
     assert fields == {"title_end", "title_qualifier", "article_end", "addresses_by_place",
-                      "reference_cues", "articles_are_people", "cited_names", "cite_index", "article_parts", "parts_apart", "dash_paragraphs", "companions", "transcription_notice",
+                      "reference_cues", "articles_are_people", "cited_names", "cite_index", "settle_link", "article_parts", "parts_apart", "one_alphabet", "dash_paragraphs", "companions", "transcription_notice",
                       "transcriber", "topics", "dataset_name", "dataset_repo", "search_example", "author",
                       "work_name", "edition_label", "monogram", "search_key", "search_index",
                       "analytics_code", "volume_scans_url", "contributor_example",
                       "site_dir", "text_face", "page_scan", "page_scan_url", "page_layout", "page_sections", "scan_constructs",
-                      "supplied_replaces_text_at", "curly_quotes", "curly_readings",
+                      "supplied_replaces_text_at", "curly_quotes", "curly_singles", "curly_readings",
                       "captions_small", "text_rules", "key", "title", "scan_name", "article_starts",
                       "is_plate", "plate_title", "alias_sources",
                       "bind_contributors", "ancillary",

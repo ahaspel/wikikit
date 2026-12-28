@@ -850,6 +850,10 @@ def _xrefs_from_body(body, article_id, resolver, fn_to_id=None, self_fn=None):
             # The name-cut that bound — the bake shortens a window-stamp's
             # display to exactly these words (a full-length cut is a no-op).
             xr.matched_cut = cut
+            if m["xref_type"] == "link" and not m.get("window") and resolver.settle:
+                settled = resolver.settle(m["target"], fn)
+                if settled != fn:
+                    fn, section = settled if settled != self_fn else None, None
         xr.target_article_id = fn_to_id.get(fn) if fn else None
         xr.target_section = section
         if fn and m["xref_type"] != "section":

@@ -301,7 +301,7 @@
   <div class="page">
     <div class="card">
       <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-        <h1 style="margin: 0; font-size: 1.3rem; color: #5c4a32;"><a href="@@root@@/home.html" style="color: inherit; text-decoration: none;"><svg viewBox="0 0 32 32" width="32" height="32" style="vertical-align: middle; margin-right: 10px;" aria-hidden="true"><rect x="1" y="1" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1"/><rect x="3.5" y="3.5" width="25" height="25" fill="none" stroke="currentColor" stroke-width="0.6"/><text x="16" y="22" text-anchor="middle" font-family="Georgia, serif" font-size="@@monogram_size@@" fill="currentColor" style="letter-spacing:-0.3px">@@monogram@@</text></svg><span style="font-variant: small-caps; letter-spacing: 0.06em;">Articles</span> <span style="font-variant: normal; font-style: italic; letter-spacing: 0.02em;">&mdash; @@edition_label@@</span></a></h1>
+        <h1 style="margin: 0; font-size: 1.3rem; color: #5c4a32;"><a href="@@root@@/home.html" style="color: inherit; text-decoration: none;"><svg viewBox="0 0 32 32" width="32" height="32" style="vertical-align: middle; margin-right: 10px;" aria-hidden="true"><rect x="1" y="1" width="30" height="30" fill="none" stroke="currentColor" stroke-width="1"/><rect x="3.5" y="3.5" width="25" height="25" fill="none" stroke="currentColor" stroke-width="0.6"/>@@monogram_mark@@</svg><span style="font-variant: small-caps; letter-spacing: 0.06em;">Articles</span> <span style="font-variant: normal; font-style: italic; letter-spacing: 0.02em;">&mdash; @@edition_label@@</span></a></h1>
         <div style="font-size: 0.9rem;">
 @@if contributors@@          <a href="@@root@@/contributors.html" style="color: var(--link); text-decoration: none;">Contributors</a>
           &nbsp;&middot;&nbsp;
@@ -336,16 +336,17 @@
       </div>
 
       <div style="border-top: 1px solid var(--border); margin: 12px 0 4px;"></div>
-      <details id="volume-browse">
-        <summary style="font-size: 0.85rem; font-variant: small-caps; letter-spacing: 0.05em; color: #8b7355; cursor: pointer; padding: 2px 0; list-style: revert;">Browse by @@if volumes@@Volume@@end@@@@if one_volume@@Letter@@end@@</summary>
+@@if letters@@      <details id="letter-browse" class="browse">
+        <summary style="font-size: 0.85rem; font-variant: small-caps; letter-spacing: 0.05em; color: #8b7355; cursor: pointer; padding: 2px 0; list-style: revert;">Browse by Letter</summary>
+        <div id="letter-bar" class="volume-bar" style="margin-top: 4px;"></div>
+      </details>
+@@end@@@@if volumes@@      <details id="volume-browse" class="browse">
+        <summary style="font-size: 0.85rem; font-variant: small-caps; letter-spacing: 0.05em; color: #8b7355; cursor: pointer; padding: 2px 0; list-style: revert;">Browse by Volume</summary>
         <div id="volume-bar" class="volume-bar" style="margin-top: 4px;"></div>
       </details>
-      <script>
-        (function() {
-          const vb = document.getElementById("volume-browse");
-          // Open by default on wider viewports (desktop / tablet), collapsed on phones.
-          if (window.matchMedia("(min-width: 700px)").matches) vb.open = true;
-        })();
+@@end@@      <script>
+        // The first way in is open on wider viewports (desktop / tablet), collapsed on phones.
+        if (window.matchMedia("(min-width: 700px)").matches) document.querySelector("details.browse").open = true;
       </script>
     </div>
     <div id="results-divider" style="text-align:center; color:#8b7355; font-size:1.6rem; margin:-6px 0 14px; letter-spacing:0.3em; user-select:none; display:none;">&#x223C;&#x25C6;&#x223C;</div>
@@ -444,7 +445,7 @@
       const len = a.body_length;
       const lenLabel = len > 1000 ? `${(len/1000).toFixed(1)}k words` : `${len} words`;
       return `<div class="result">
-        <div class="result-title"><a href="${viewerUrl(a.filename)}">${escapeHtml(a.title)}</a> <span style="color:var(--muted);font-size:0.78rem;font-weight:normal;">${lenLabel}</span></div>
+        <div class="result-title"><a href="${viewerUrl(a.filename)}">${escapeHtml(a.title)}</a> <span style="color:var(--muted);font-size:0.78rem;font-weight:normal;">@@if one_alphabet@@vol. ${a.volume}, p. ${a.page_start} \u00b7 @@end@@${lenLabel}</span></div>
         ${a.body_start ? `<div class="result-snippet">${escapeHtml(a.body_start)}</div>` : ""}
       </div>`;
     }
@@ -831,12 +832,12 @@
       showBrowseResults();
     }
 
-@@if one_volume@@    // A book in one volume is browsed by its DIVISIONS, a letter or a part each.
-    // volumes.json names the article each one starts with; it runs, in the
-    // book's own order, to the next one's.
+@@if letters@@    // A book in one volume, or one alphabet, is browsed by its DIVISIONS, a letter
+    // or a part each.  volumes.json names the article each one starts with; it
+    // runs, in the alphabet's order or the book's own, to the next one's.
     function buildDivisionBar(bar) {
       const divisions = (volumesMeta[0] || {}).divisions || [];
-      const inOrder = articles.slice().sort((a, b) => (a.ws_page_start - b.ws_page_start) || (a.id - b.id));
+      const inOrder = articles.slice().sort((a, b) => (a.order - b.order) || (a.ws_page_start - b.ws_page_start) || (a.id - b.id));
       const starts = divisions.map(d => inOrder.findIndex(a => a.filename === d.first));
       bar.style.cssText += ";display:flex;flex-wrap:wrap;gap:4px";
       divisions.forEach((d, i) => {
@@ -872,9 +873,11 @@
       // Build alphabetic page index
       const indexHtml = [];
       for (let p = 0; p < totalPages; p++) {
-        const first = lastFiltered[p * PAGE_SIZE].title.slice(0, 3);
+        // Three letters tell a page's place, but not in one alphabet of thousands (nine pages of MAC).
+        const place = a => @@if one_alphabet@@a.title.split(/,| or /)[0]@@end@@@@if one_order@@a.title.slice(0, 3)@@end@@;
+        const first = place(lastFiltered[p * PAGE_SIZE]);
         const lastIdx = Math.min((p + 1) * PAGE_SIZE, lastFiltered.length) - 1;
-        const last = lastFiltered[lastIdx].title.slice(0, 3);
+        const last = place(lastFiltered[lastIdx]);
         const label = first === last ? first : `${first}\u2013${last}`;
         const cls = p === currentPage ? ' class="active"' : "";
         indexHtml.push(`<a${cls} data-page="${p}">${label}</a>`);
@@ -1012,10 +1015,10 @@
 
       // Build volume bar
       const volumes = [...new Set(articles.map(a => a.volume))].sort((a, b) => a - b);
-      const volBar = document.getElementById("volume-bar");
 
-@@if one_volume@@      buildDivisionBar(volBar);
-@@end@@@@if volumes@@      for (const v of volumes) {
+@@if letters@@      buildDivisionBar(document.getElementById("letter-bar"));
+@@end@@@@if volumes@@      const volBar = document.getElementById("volume-bar");
+      for (const v of volumes) {
         const volArts = volArticles(v);
         const range = volRangeWords(volArts);
         const label = range ? `${v}. ${range}` : `Vol ${v}`;

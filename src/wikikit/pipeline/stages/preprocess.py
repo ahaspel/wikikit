@@ -38,6 +38,7 @@ from wikikit.corpora import current_corpus
 from wikikit.corrections import apply_corrections
 from wikikit.scan.vocabulary import VOCABULARY
 from wikikit.wikitext import template_end
+from wikikit.pipeline.stages.single_quotes import curly_singles
 from wikikit.pipeline.stages.quote_runs import _convert_quote_runs
 from wikikit.pipeline.stages.source_cleanup import (
     strip_html_comments,
@@ -542,6 +543,8 @@ def preprocess(stream: str, volume: int = 0) -> str:
     stream = apply_corrections(stream, volume)     # data/corrections.json typo fixes
     if current_corpus().curly_quotes:
         stream = curly_quotes(stream)              # "…" → “…”, as the book prints them
+    if current_corpus().curly_singles:
+        stream = curly_singles(stream)             # '…' → ‘…’, and the apostrophe
     stream = _convert_quote_runs(stream)           # '''/''/<b>/<i>/{{bold|}} → «B»/«I»
     return _source_clean(stream)
 
