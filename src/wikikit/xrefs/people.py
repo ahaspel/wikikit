@@ -113,10 +113,16 @@ class _Life(NamedTuple):
     volume: int
     peerages: frozenset     # {("first", "mansfield"), ("", "mansfield")}
     opening: str
+    double: frozenset       # those of its surnames that are double: "alma tadema"
+    before_double: tuple    # and the forenames that go with them
+    placed: frozenset       # his name and the place he is called of: "john salisbury"
 
 
+#: between two surnames of one man: "HARCOURT, alias PERSALL, JOHN"
+_LATER = r"(?:afterwards|formerly|alias|otherwise)"
+_OR = re.compile(rf"\s*(?:or|{_LATER})\s+")
 _STUB = re.compile(r"\[\s*See\s+(?:under\s+)?(?P<name>[^\].,]+)", re.I)
-_PEERAGE = re.compile(rf"\b(?:({_ORDINAL})\s+(?:and\s+\w+\s+)?)?({_PEER})\s+(?:of\s+)?({_PLACE})")
+_PEERAGE = re.compile(rf"\b(?:({_ORDINAL})\s+(?:\(?(?:and|or)\s+\w+\)?\s+)?)?({_PEER})\s+(?:of\s+)?({_PLACE})")
 #: how near the best another may score and still be a rival
 _CLEAR = .7
 
@@ -145,6 +151,7 @@ class PeopleIndex:
         self._folds: dict[str, str] = {}
         stubs = []
         self.stubs: set[str] = set()            # "[See Henryson.]" and no more
+        self.also: set[tuple] = set()           # (life, a surname only a stub gives it)
         for row in rows:
             if row.get("article_type", "article") != "article":
                 continue
@@ -163,12 +170,13 @@ class PeopleIndex:
         for life, name in stubs:
             sur = " ".join(_name_words(name.split(",")[0]))
             to = [x for x in [*self.by_surname.get(sur, ()), *self.alone.get(sur, ())]
-                  if x.given[:len(life.given)] == life.given
+                  if x.given[:len(life.before_double)] == life.before_double
                   and self._dates((life.born, life.died), x) is not None]
             for x in to if len(to) == 1 else ():
                 for s in life.surnames:
                     if x not in self.by_surname[s] + self.alone[s]:
                         self._file(s, x)
+                        self.also.add((x.filename, s))
 
     def _file(self, surname: str, life: _Life):
         if life.given:
@@ -180,17 +188,31 @@ class PeopleIndex:
     def _life(row, opening) -> _Life:
         title = re.sub(r"(?:,?\s*\b(?:D\.D|M\.D|LL\.D|R\.A|D\.C\.L|F\.R\.S)\.?)+$", "", row["title"])
         sur, *rest = title.split(",")
-        # "ATWELL, ATTAWEL, or ATTEWELL, HUGH": the names before the last "or"
-        while rest and any(p.strip().startswith("or ") for p in rest):
-            sur += " or " + rest.pop(0).strip().removeprefix("or ")
+        # "ATWELL, ATTAWEL, or ATTEWELL, HUGH", "HALLIWELL, afterwards
+        # HALLIWELL-PHILLIPPS, JAMES": the names before the last "or"
+        if len(rest) > 1 and re.match(rf"\s*{_LATER}\s", rest[-1]):    # "PARNELL, WILLIAM, afterwards PARNELL-HAYES"
+            sur += " or " + _OR.sub("", rest.pop())
+        while rest and any(_OR.match(p) for p in rest):
+            sur += " or " + _OR.sub("", rest.pop(0)).strip()
         fore = rest[0] if rest else ""
-        surnames = {" ".join(_name_words(v)) for v in re.split(r"\s+or\s+|\s+otherwise\s+", sur)}
+        surnames = {" ".join(_name_words(v)) for v in re.split(rf"\s+\(?(?:or|{_LATER})\s+", sur)}
+        # "TADEMA, SIR LAWRENCE ALMA-": Alma-Tadema, whose forename is Lawrence
+        double, placed, alone = frozenset(), frozenset(), None
+        if m := re.search(r"\s([^\s,]+)-$", fore.rstrip()):
+            double = frozenset(" ".join([*_name_words(m[1]), v]) for v in surnames)
+            surnames |= double
+            alone = tuple(_name_words(fore[:m.start()]))
         given = tuple(_name_words(re.split(r"\s+or\s+", fore)[0]))
         if not given and not re.search(r"\bof\b", sur, re.I) and (m := re.match(
                 r"\s*,?\s*((?:[A-Z][A-Z.'’]+\s*)+)[,(\s]", opening)):
             given = tuple(_name_words(m[1]))       # the forenames strayed into the body
+        if not given and (m := re.match(
+                rf"\s*(?:\([^()]*\))?[\s,]*(?:(?:Saint,\s+)?called\s+)?(?:of|de)\s+({_CAP})", opening)):
+            placed = frozenset(f"{s} {_fold(m[1])}" for s in surnames if s and " " not in s)
+            surnames |= placed                     # "JOHN (d. 1180), called of Salisbury"
         return _Life(row["filename"], tuple(sorted(surnames - {""})), given, "sir" in _folded_words(fore),
-                     *years(opening[:200]), row["volume"], _peerages(title.title() + " " + opening[:220]), opening)
+                     *years(opening[:200]), row["volume"], _peerages(title.title() + " " + opening[:220]), opening,
+                     double, given if alone is None else alone, placed)
 
     # -- choosing ----------------------------------------------------------
     def find(self, clue: str, self_fn: str = None, volumes: tuple = ()) -> tuple[str | None, str | None]:
@@ -203,7 +225,10 @@ class PeopleIndex:
         if top < 1:
             return None, None
         if len(near) > 1 and clue.startswith("filed: ") and self_fn in self.stubs:
-            return None, None                    # "SMYTH. [See Smith.]": any of them
+            # "SMYTH. [See Smith.]": any of them, unless the entry's own dates tell
+            own = self.lives[self_fn]
+            near = {fn: x for fn, x in near.items() if self._dates((own.born, own.died), self.lives[fn]) == 4}
+            return next((fn, cut) for fn, (_, cut) in near.items()) if len(near) == 1 else (None, None)
         if len(near) > 1:
             near = self._by_mention(near, self_fn)
         return next(((fn, cut) for fn, (_, cut) in near.items()), (None, None)) if len(near) == 1 else (None, None)
@@ -241,7 +266,7 @@ class PeopleIndex:
             said = f"{name}, {after}"
             if own and len(_name_words(name)) == 1 and self_fn in self.stubs and own.given:
                 # "GUYLDFORDE, SIR RICHARD. [See Guildford.]": himself, there
-                name = " ".join([*own.given, name])
+                name = " ".join([*own.before_double, name])
                 after += f" ({own.born or ''}-{own.died or ''})" if own.born and own.died else f" (d. {own.died})" if own.died else ""
         words = _WORD.findall(name)
         when = next((y for p in re.findall(r"\(([^()]*)\)", after) if any(y := years(p))), (None, None))
@@ -283,12 +308,17 @@ class PeopleIndex:
                 continue
             for read in (ws, ws[1:]) if ws[0] == "st" and len(ws) > 1 else (ws,):
                 for life in self.alone.get(" ".join(read), ()):
-                    offer(life, (1.5 if sir else 2) + len(read) - 1, cut)
+                    if " ".join(read) in life.placed and not re.search(r"\s(?:of|de)\s", cut):
+                        continue                          # "Dr. John London" is not John of London
+                    # "John of Salisbury" is himself before he is a John Salisbury
+                    offer(life, (1.5 if sir else 2) + len(read) - 1 + (len(read) > 1 and " of " in cut), cut)
                 for k in range(1, min(4, len(read))):
-                    for life in self.by_surname.get(" ".join(read[-k:]), ()):
-                        g = self._given(read[:-k], life.given)
-                        if g is not None:
-                            offer(life, g, cut)
+                    sur = " ".join(read[-k:])
+                    for life in self.by_surname.get(sur, ()):
+                        g = self._given(read[:-k], life.before_double if sur in life.double else life.given)
+                        if g is not None:             # a life filed so comes first, unless "Sir" is against it
+                            also = (life.filename, sur) in self.also and not sir
+                            offer(life, g - (_CLEAR + .1 if also else 0), cut)
             if own and len(ws) <= 2 and own.given and not filed:        # "his brother John", "Sir Robert"
                 for s in own.surnames:
                     if ws[-1] not in s:

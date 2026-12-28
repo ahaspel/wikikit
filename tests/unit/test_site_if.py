@@ -45,3 +45,15 @@ def test_a_books_own_page_gets_the_library_line_where_it_asks(tmp_path):
     script = tmp_path / "x.js"
     script.write_text(B.IMPRINT_MARK, encoding="utf-8")
     assert B._bytes(script).decode() == B.IMPRINT_MARK
+
+
+def test_downloads_and_scans_are_offered_only_where_there_are_some(monkeypatch, tmp_path):
+    text = "@@if downloads@@get @@end@@@@if no_scans@@hidden @@end@@@@monogram@@ @@monogram_size@@"
+    monkeypatch.setattr(B, "current_corpus", lambda: dataclasses.replace(BARE, site_dir="site", monogram="DNB"))
+    monkeypatch.setattr(B, "book_root", lambda: tmp_path)
+    (tmp_path / "site").mkdir()
+    assert B.fill(text, "t") == "hidden DNB 11"
+    (tmp_path / "site" / "download.html").write_text("", encoding="utf-8")
+    (tmp_path / B.current_corpus().derived("scans")).mkdir(parents=True)
+    monkeypatch.setattr(B, "current_corpus", lambda: dataclasses.replace(BARE, site_dir="site", monogram="EB"))
+    assert B.fill(text, "t") == "get EB 16"

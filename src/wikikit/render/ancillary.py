@@ -51,12 +51,17 @@ class AncillaryDoc(NamedTuple):
 
 
 def render_pages(raw_pages: list, volume: int,
-                 drop_leading_title: bool = False) -> AncillaryDoc:
+                 drop_leading_title: bool = False,
+                 contributors: frozenset[str] | None = None) -> AncillaryDoc:
     """``[(page_number, corrected_raw_wikitext)]`` pairs → the rendered document.
 
     The caller owns page selection and corrections (they are per-page,
     applied before the seam-joining stream build) and the page shell; this
-    owns everything between raw wikitext and body HTML.
+    owns everything between raw wikitext and body HTML.  ``contributors``:
+    the names the contributors index holds — an author is linked by the one of
+    their two names (the link's, the one shown) that is there, and otherwise
+    left as text (a memoir also names authors who wrote nothing for the book).
+    None links every author by the link's name.
     """
     pages = [SimpleNamespace(wikitext=raw, page_number=n)
              for n, raw in raw_pages]
@@ -91,13 +96,19 @@ def render_pages(raw_pages: list, volume: int,
 
     def _author_link(m):
         # Page policy for an «AL» reference: link the person into the
-        # contributors index by their full (target) name.  The display's
+        # contributors index by their full (target) name, or as `contributors` says.  The display's
         # inner markers are already decoded — this only wraps.
-        return (f'<a href="{site_url("/contributors.html")}?q={quote(m.target.strip())}">'
+        name = m.target.strip()
+        if contributors is not None:
+            shown = re.sub(r"<[^>]+>", "", m.display).strip()
+            name = next((n for n in (name, shown) if n in contributors), None)
+            if name is None:
+                return m.display
+        return (f'<a href="{site_url("/contributors.html")}?q={quote(name)}">'
                 f'{m.display}</a>')
     html = sub_al_markers(html, _author_link)
 
-    footnotes = [(fn["num"], format_footnote_text(fn["text"], ctx))
+    footnotes = [(fn["num"], sub_al_markers(format_footnote_text(fn["text"], ctx), _author_link))
                  for fn in ctx.collected_footnotes]
     return AncillaryDoc(html, toc, footnotes)
 

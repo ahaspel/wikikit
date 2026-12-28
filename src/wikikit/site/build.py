@@ -24,10 +24,10 @@ PAGES = Path(__file__).resolve().parent / "pages"
 #: The book's names a page may ask for — the only tokens `fill` accepts.
 FIELDS = frozenset({"work_name", "edition_label", "monogram", "search_key",
                     "search_index", "analytics_code", "volume_scans_url",
-                    "contributor_example", "root", "text_face"})
+                    "contributor_example", "root", "text_face", "monogram_size"})
 
 #: What the engine's pages link to that only the book can supply.
-BOOK_PAGES = frozenset({"home.html", "ancillary.html", "download.html", "favicon.svg"})
+BOOK_PAGES = frozenset({"home.html", "ancillary.html", "favicon.svg"})
 
 #: The kinds of file a book's site folder serves; its builders stay behind.
 SERVED = frozenset({".html", ".js", ".css", ".svg", ".jpg", ".png", ".woff2"})
@@ -64,17 +64,20 @@ _IF = re.compile(r"@@if ([a-z_]+)@@(.*?)@@end@@", re.S)
 
 def _book_has(name: str) -> bool:
     """What the engine's pages may ask of a book, so that they offer a reader
-    only what it has: volumes to choose among, contributors, topics, plates;
+    only what it has: volumes to choose among, contributors, topics, downloads, plates;
     and whether its text face is its own or the engine's (Georgia, Greek in Didot)."""
     corpus = current_corpus()
-    if name in ("topics", "own_face", "engine_face"):
+    if name in ("topics", "downloads", "own_face", "engine_face"):
         folder = book_root() / corpus.need("site_dir")
         if name == "topics":
             return (folder / "topics.html").is_file()
+        if name == "downloads":
+            return (folder / "download.html").is_file()
         return (folder / FACE).is_file() == (name == "own_face")
     return {"volumes": len(corpus.pages) != 1, "one_volume": len(corpus.pages) == 1,
             "contributors": corpus.bind_contributors is not None,
             "plates": corpus.is_plate is not None,
+            "no_scans": not (book_root() / corpus.derived("scans")).is_dir(),
             "analytics": bool(corpus.analytics_code)}[name]
 
 
@@ -108,7 +111,8 @@ def fill(text: str, source: str) -> str:
         name, form = m.groups()
         if name not in FIELDS:
             raise KeyError(f"{source}: @@{name}@@ is not a site field")
-        value = corpus.need(name)
+        # the badge is a small square: three letters are set smaller than two
+        value = ("16" if len(corpus.need("monogram")) < 3 else "11") if name == "monogram_size" else corpus.need(name)
         if form == "|css":
             return value
         return _js(value) if form else _html(value)

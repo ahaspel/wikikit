@@ -55,6 +55,7 @@ KNOWN_DATA = frozenset({
     "known_as.json",             # the names readers know its articles by (wikikit.known_as)
     "contributor_aliases.json",  # contributor name adjudications
     "signatures.json",           # signature templates -> the initials the page prints
+    "writer_rulings.json",       # signatures the book's own list of writers does not settle
     "xref_adjudications.json",   # cross-reference picks made by hand
     "maps.json",                 # the map-plate bundle's manifest
     "link_exceptions.json",      # audited source links with no destination

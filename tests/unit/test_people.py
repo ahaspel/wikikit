@@ -149,3 +149,56 @@ def test_the_clue_reaches_the_resolver(book_of_lives):
 def test_another_book_is_untouched(monkeypatch):
     monkeypatch.setattr(corpora, "current_corpus", lambda: dataclasses.replace(BARE, reference_cues=before("[q. v.]")))
     assert stamp_people("John Hope [q. v.]") == "John Hope [q. v.]"
+
+
+MORE = {
+    "duncombe": (16, "DUNCOMBE, JOHN", "(1729-1786), miscellaneous writer."),
+    "duncumb": (16, "DUNCUMB, JOHN", "(1765-1839), topographer."),
+    "duncombe see": (16, "DUNCOMBE, JOHN", "(1765-1839), topographer. [See Duncumb.]"),
+    "halliwell": (24, "HALLIWELL, afterwards HALLIWELL-PHILLIPPS, JAMES ORCHARD", "(1820-1889), antiquary."),
+    "tadema": (67, "TADEMA, SIR LAWRENCE ALMA-", "(1836-1912), painter."),
+    "grenville": (23, "GRENVILLE, GEORGE", "(1712-1770), statesman."),
+    "nugent": (23, "GRENVILLE, GEORGE NUGENT-TEMPLE-", "(1753-1813), first Marquis of Buckingham."),
+    "of salisbury": (29, "JOHN", "(d. 1180), called of Salisbury, bishop of Chartres."),
+    "salisbury": (50, "SALISBURY, JOHN", "(1500?-1573), bishop of Sodor and Man."),
+    "lennox1": (54, "STEWART or STUART, SIR JOHN", "Lord Darnley and first (or ninth) Earl of Lennox (d. 1495)."),
+    "lennox3": (54, "STEWART, JOHN", "third or eleventh Earl of Lennox (d. 1526)."),
+    "davis": (14, "DAVIS, JOHN", "(d. 1622), navigator."),
+    "davys": (14, "DAVYS, JOHN", "(1550?-1605), navigator."),
+    "davis see": (14, "DAVIS, JOHN", "(1550?-1605), navigator. [See Davys.]"),
+    "harcourt": (24, "HARCOURT, alias PERSALL, JOHN", "(1632-1702), jesuit."),
+    "hope": (27, "HOPE (afterwards BERESFORD-HOPE), ALEXANDER JAMES", "(1820-1887), politician."),
+    "parnell": (43, "PARNELL, WILLIAM, afterwards PARNELL-HAYES", "(d. 1821), controversialist."),
+    "hamilton1": (24, "HAMILTON, JAMES", "first Duke of Abercorn (1811-1885)."),
+    "hamilton2": (70, "HAMILTON, JAMES", "second Duke of Abercorn (1838-1913)."),
+    "abercorn": (70, "ABERCORN", "second Duke of (1838-1913). [See Hamilton, James.]"),
+    "abercorn3": (70, "ABERCORN", "Dukes of. [See Hamilton, James.]"),
+}
+
+
+@pytest.mark.parametrize("clue, source, who", [
+    ("John Duncombe", None, "duncombe"),                # filed so, before one a pointer calls so
+    ("John Duncombe (1765-1839)", None, "duncumb"),
+    ("James Orchard Halliwell", None, "halliwell"),     # "afterwards" is no forename
+    ("James Orchard Halliwell-Phillipps", None, "halliwell"),
+    ("Sir Lawrence Alma-Tadema", None, "tadema"),
+    ("Sir Lawrence Tadema", None, "tadema"),
+    ("John Persall", None, "harcourt"),
+    ("George Grenville", None, "grenville"),            # the double name is no rival to it
+    ("George Nugent-Temple-Grenville", None, "nugent"),
+    ("George N. T. Grenville", None, "nugent"),
+    ("John of Salisbury", None, "of salisbury"),
+    ("Dr. John Salisbury", None, "salisbury"),
+    ("John Stewart, third earl of Lennox", None, "lennox3"),
+    ("John Stewart, first earl of Lennox", None, "lennox1"),
+    ("John Davis", None, "davis"),
+    ("Sir John Davis", None, None),                     # neither is a knight
+    ("Alexander James Beresford-Hope", None, "hope"),
+    ("William Parnell", None, "parnell"),
+    ("filed: James Hamilton; ", "abercorn", "hamilton2"),       # the pointer's own dates tell
+    ("filed: James Hamilton; ", "abercorn3", None),
+])
+def test_a_name_filed_in_more_than_one_way(clue, source, who):
+    rows = [{"filename": k, "title": t, "volume": v, "article_type": "article",
+             "body_length": len(b.split()) if "[See" in b else 500} for k, (v, t, b) in MORE.items()]
+    assert PeopleIndex(rows, lambda fn: MORE[fn][2]).find(clue, source)[0] == who

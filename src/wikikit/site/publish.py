@@ -86,7 +86,8 @@ def files() -> list[File]:
     site = assemble_site()
     offered = {name: book_root() / folder / name for name, folder in download_home().items()}
     out += [File(f"download/{name}", p, FRESH) for name, p in offered.items() if p.is_file()]
-    unbuilt = [name for name in re.findall(r'href="/download/([^"]+)"', (site / "download.html").read_text(encoding="utf-8"))
+    page = site / "download.html"
+    unbuilt = [name for name in re.findall(r'href="/download/([^"]+)"', page.read_text(encoding="utf-8") if page.is_file() else "")
                if name not in offered or not offered[name].is_file()]
     if unbuilt:
         sys.exit(f"STOPPED: the Download page offers what is not built: {', '.join(unbuilt)}")

@@ -59,6 +59,64 @@ _MULTILINE_INLINE_TAG_RE = re.compile(
     r"<(i|b|em|u)\b[^>]*>(?:(?!</?\1\b).)*?</\1\s*>", re.DOTALL | re.IGNORECASE)
 
 
+# An apostrophe `_balance` reads out of a quote run, while the line is parsed.
+_APOSTROPHE = "\x07"
+_QUOTE_RUN = re.compile(r"'{2,}")
+
+
+def _left_open(sizes: list[int]) -> list[int] | None:
+    """What runs of these sizes leave open (2 italic, 3 bold, 5 both), each
+    closing what was opened last; None where two cross."""
+    open_ = []
+    for n in sizes:
+        if n == 5:
+            if not open_:
+                open_ = [5]
+            elif open_ == [5] or sorted(open_) == [2, 3]:
+                open_ = []
+            else:
+                return None
+        elif open_ and open_[-1] == 5:              # '''''x''' y'': the five was both
+            open_ = [5 - n]
+        elif open_ and open_[-1] == n:
+            open_.pop()
+        elif n in open_:
+            return None
+        else:
+            open_.append(n)
+    return open_
+
+
+def _balance(line: str) -> str:
+    """A line whose bold and italic runs are BOTH odd in number, balanced as
+    MediaWiki's ``doQuotes`` balances it: one ``'''`` was an apostrophe and an
+    italic mark — ``''Merchant Taylors'''``, ``the ''Daily Telegraph'''s``.
+    Left alone, the bold never closes and the italics after it are inverted.
+
+    MediaWiki's order: the first run after a one-letter word, else the first
+    after a longer word, else the first after a space.  Ours differs in one
+    thing: the run must close an italic that stands open, or open one the next
+    run closes, and every mark must then pair.  MediaWiki would break a sound
+    ``'''headword'''`` because of a stray ``''`` later on its line; such a
+    line is left as it stands."""
+    runs = list(_QUOTE_RUN.finditer(line))
+    sizes = [{2: 2, 3: 3, 4: 3}.get(len(m.group(0)), 5) for m in runs]
+    if not (sum(n != 3 for n in sizes) % 2 and sum(n != 2 for n in sizes) % 2):
+        return line
+
+    def rank(k):
+        before = line[:runs[k].start()]
+        return 2 if before[-1:] == " " else 0 if before[-2:-1] == " " else 1
+
+    for k in sorted((k for k, m in enumerate(runs) if len(m.group(0)) == 3), key=rank):
+        before = _left_open(sizes[:k])
+        fits = before == [2] or (before == [] and sizes[k + 1:k + 2] == [2])
+        if fits and _left_open(sizes[:k] + [2] + sizes[k + 1:]) == []:
+            m = runs[k]
+            return line[:m.start()] + _APOSTROPHE + "''" + line[m.end():]
+    return line
+
+
 def _convert_quote_runs(text: str) -> str:
     """Convert MediaWiki bold/italic quote-run markup to internal markers.
 
@@ -187,7 +245,7 @@ def _convert_quote_runs_line(line: str) -> str:
     `<u>` → an underline «SPAN» — recognized structurally (a Tag is only
     yielded for a balanced pair), so a lone `<Secundus>` never converts.
     """
-    parsed = _mwp.parse(line)
+    parsed = _mwp.parse(_balance(line))
     # First pass: convert any `{{bold|X}}` templates to the same
     # `«B»X«/B»` form so the rest of the rule treats them uniformly
     # with `'''X'''` and `<b>X</b>`.
@@ -223,4 +281,4 @@ def _convert_quote_runs_line(line: str) -> str:
                 # the same Tag object appears under multiple parents
                 # via aliasing).  Skip and continue.
                 continue
-    return str(parsed)
+    return str(parsed).replace(_APOSTROPHE, "'")
