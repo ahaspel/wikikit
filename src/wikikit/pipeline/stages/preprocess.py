@@ -570,8 +570,8 @@ def _source_clean(stream: str) -> str:
     stream = _EDITORIAL_INS.sub("", stream)                # <ins> correction: keep text, drop tags
     # Page-split words (`{{hws}}`/`{{hwe}}`/`{{lps}}`/`{{lpe}}`) are NOT
     # reconstructed here — they reach the walk as raw templates and are rejoined by
-    # recognition (the SPLIT_WORD producer): start marker → the whole word, end
-    # marker → nothing.
+    # recognition (the SPLIT_WORD producer): the word whole at one half, nothing
+    # at the other.
     stream = _demojibake(stream)                  # source's double-encoded chars → chars
     stream = _decode_entities(stream)             # presentational HTML entities → chars
     return stream

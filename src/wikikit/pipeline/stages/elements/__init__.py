@@ -1285,10 +1285,10 @@ def _recurse_slot_content(raw, label):
     if label == "MAIN_OTHER":                 # `{{main other|main|other}}` → the main copy (param 1)
         from wikikit.pipeline.stages.elements._frame import _main_other_content
         return _main_other_content(raw)
-    if label == "SPLIT_WORD":                 # page-split word → the rejoined word (END → empty)
+    if label == "SPLIT_WORD":                 # page-split word → the rejoined word (silent half → empty)
         from wikikit.pipeline.stages.elements._splitword import (
-            _split_word_word, _marker_name, _END_NAMES)
-        if _marker_name(raw) in _END_NAMES:
+            _split_word_word, _marker_name, _SILENT_NAMES)
+        if _marker_name(raw) in _SILENT_NAMES:
             return ""
         return _split_word_word(raw)
     if label == "PARAM_DEFAULT":              # {{{name|default}}} → the default ("" if bare)
@@ -1354,7 +1354,7 @@ _PR_WRAP = {
     "CITE":       _wrap_italic,   # {{cite|Title}}          → «I»Title«/I»
     "LB":         _wrap_lb,       # {{lb-|N}}               → "N lb" / "lb"
     "LANG":       _wrap_lang,     # {{greek|X}}             → X  (+ carried small=)
-    "SPLIT_WORD": _wrap_bare,     # {{hws|frag|WORD}}       → WORD (END → "")
+    "SPLIT_WORD": _wrap_bare,     # {{hwe|frag|WORD}}       → WORD ({{hws}} → "")
     "MAIN_OTHER": _wrap_bare,     # {{main other|main|other}} → main copy (param 1)
     "PARAM_DEFAULT": _wrap_param_default,  # {{{width|100%}}} → 100% ; bare {{{x}}} → literal
     "BLOCKQUOTE": _wrap_bare,     # <blockquote><poem>…</> → recursed inner (verse self-indents)
@@ -1574,8 +1574,8 @@ _PRODUCER_DISPATCH: dict[str, _ElementHandler] = {
     # `{{TOC line}}` dotted-leader row: a decompose node of a left-label CELL and a
     # right-value CELL, rendered in place inside whatever fences it ({|, <div>, block-center).
     "TOC_ROW": process_toc_row,
-    # SPLIT_WORD — `{{hws}}`/`{{hwe}}`/`{{lps}}`/`{{lpe}}`: a page-split word; the
-    # start marker rejoins it, the end marker renders empty.
+    # SPLIT_WORD — `{{hws}}`/`{{hwe}}`/`{{lps}}`/`{{lpe}}`: a page-split word,
+    # whole at the half that prints it and nothing at the other (`_splitword`).
     # SPLIT_WORD — generated from `_PR_WRAP` (peel/recurse/wrap).
     # MAIN_OTHER — `{{main other|main|other}}`: keep param 1 (main-namespace copy).
     # MAIN_OTHER — generated from `_PR_WRAP` (peel/recurse/wrap).
