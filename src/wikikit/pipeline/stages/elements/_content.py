@@ -9,9 +9,12 @@ expansion).  We CARRY it as the same `«SPAN[title:…]»` tooltip marker that
 `_handle_title_spans` emits for the HTML `<span title="…">` form — ONE marker, one viewer
 decoder, two source shapes (the EB1911 transliteration tooltip mechanism).
 
-`sic` is a tooltip too, and was miscategorised as droppable.  `{{SIC|lire|life}}` shows
-the page's own reading and carries the EMENDATION as its hint; throwing the second arg
-away discards an editor's correction, which is the same loss as discarding an erratum.
+`sic` marks a misprint a transcriber saw.  Readers want a clean text, not the wiki's
+history (user, 2026-12-28): a plain misprint is CORRECTED, in the book's `corrections.json`,
+whoever found it, and what is left here shows the page's reading with nothing on it.  The
+second arg is a transcriber's opinion, not the book's, and some are wrong ("bloaters" to
+"boaters"), so it is never applied unread.  A book's own printed errata are not this: they
+are apparatus, and ride as `{{tooltip}}`.
 
 For `lang`/`dropinitial`/`fqm` the metadata genuinely is droppable: unwrap to the
 display arg.  A nested styler in the display rides through as a classified child node that
@@ -45,7 +48,7 @@ def _content_parse(raw: str) -> "tuple[str, str, str]":
         #
         #   {{SIC|as-printed|correction}}  Template:SIC — expands to
         #       {{tooltip|as-printed|[sic] 'correction'}}.  Shows the page's own
-        #       reading; the second arg is the EMENDATION, not metadata.
+        #       reading; the hover is dropped (see the module's docstring).
         #
         #   {{sic}} / {{Sic|anything}}     Template:Sic — "THIS TEMPLATE IS
         #       INTENTIONALLY LEFT BLANK".  A proofreader's annotation on the
@@ -63,11 +66,7 @@ def _content_parse(raw: str) -> "tuple[str, str, str]":
             k, sep, v = a.partition("=")
             (named.__setitem__(k.strip(), v.strip()) if sep else pos.append(a))
         display = named.get("target") or (pos[0] if pos else "")
-        corr = named.get("texttip") or (pos[1] if len(pos) > 1 else "")
-        # A hint with nothing to hang on is not worth a span; the bare form
-        # annotates text we cannot reach from inside this template.
-        tip = ("[sic]" + (f" '{corr}'" if corr else "")) if display else ""
-        return name, display, tip
+        return name, display, ""
     if name in ("lang", "wdl"):            # code | text (the code / Qid is metadata)
         return name, (args[1] if len(args) > 1 else (args[0] if args else "")), ""
     if name == "fqm":                      # floating quote mark; bare → a curly opening quote
@@ -82,7 +81,7 @@ def _wrap_content_extract(raw, body, ctx):
     tooltip/abbr hint rides as a `«SPAN[title:…]»`; everything else unwraps to the display."""
     name, _display, tip = _content_parse(raw)
     body = body.strip()
-    if name in ("tooltip", "abbr", "sic"):
+    if name in ("tooltip", "abbr"):
         # No display text means no span: a tooltip on nothing cannot be hovered.
         return f"«SPAN[title:{tip}]»{body}«/SPAN»" if (tip and body) else body
     return body

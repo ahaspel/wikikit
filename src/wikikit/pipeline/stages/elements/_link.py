@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import re
 
+from wikikit.corpora import current_corpus
 from wikikit.markers import MARKER_TOKEN_RE
 from wikikit.wikitext import split_top_pipes
 
@@ -411,7 +412,27 @@ _LINK_LABELS = frozenset(_LINK_FORMS)
 
 _wrap_article_link = _link_wrap("EB1911_ARTICLE_LINK")
 _wrap_target_first = _link_wrap("TARGET_FIRST_LINK")
-_wrap_cross_work = _link_wrap("CROSS_WORK_LINK")
+
+
+def _wrap_cross_work(raw, body, ctx):
+    """A citation of another work prints its display; one that names a page of
+    the book in hand (`Corpus.own_link`) links there."""
+    own = current_corpus().own_link
+    target = own(raw) if own else None
+    shown = _cited(raw, body, ctx)
+    if not (target and shown):
+        return shown
+    cue = _CUE_WITHIN.search(shown)            # "{{DNB lkpl|…|John Elliott [q. v.]}}"
+    name, rest = (shown[:cue.start()], shown[cue.start():]) if cue else (shown, "")
+    return _ln(target, name, ctx) + rest
+
+
+#: a link's own "[q. v.]", where a transcriber took it in, and once the sentence
+#: after it: the name before it is the link
+_CUE_WITHIN = re.compile(r"(?<=\S)[\s,]*[\[(]\s*q\.\s*v\.")
+
+
+_cited = _link_wrap("CROSS_WORK_LINK")
 _wrap_selfref = _link_wrap("EB1911_SELFREF")
 _wrap_author_link = _link_wrap("AUTHOR_LINK")
 _wrap_fragment_link = _link_wrap("FRAGMENT_LINK")

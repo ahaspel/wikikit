@@ -202,3 +202,16 @@ def test_a_name_filed_in_more_than_one_way(clue, source, who):
     rows = [{"filename": k, "title": t, "volume": v, "article_type": "article",
              "body_length": len(b.split()) if "[See" in b else 500} for k, (v, t, b) in MORE.items()]
     assert PeopleIndex(rows, lambda fn: MORE[fn][2]).find(clue, source)[0] == who
+
+
+def test_a_name_already_a_link_is_not_stamped_again(book_of_lives):
+    for body in ("of «AL:Bernardino Ochino|Bernardino Ochino«/AL» [q. v.], published",
+                 "of «LN:Elliott, Henry (DNB00)|Henry Elliott [q. v.]«/LN», and"):
+        assert stamp_people(body) == body
+
+
+def test_who_a_link_names_is_read_with_what_stands_about_it():
+    from wikikit.pipeline.stages.elements._people import clue_of_link
+    body = "He left a son, «LN:Falconer, Thomas (DNB00)|Thomas Falconer«/LN», M.D. (1772–1839) [q. v.], and"
+    a, b = body.index("«LN"), body.index("«/LN»") + 5
+    assert clue_of_link(body, a, b, "Thomas Falconer") == "son: Thomas Falconer, M.D. (1772–1839)"

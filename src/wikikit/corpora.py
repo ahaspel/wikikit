@@ -50,6 +50,7 @@ from wikikit.xrefs.cues import ReferenceCue
 # an undeclared one means the feature is off for that book.
 KNOWN_DATA = frozenset({
     "corrections.json",          # source typos, applied as the page is read
+    "pages_read.json",           # unproofread pages the book has read against the scan: no warning
     "patches.json",              # words and formulas laid on fetched pages (wikikit.scan.patches)
     "hyphen_map.json",           # corpus-frequency dehyphenation
     "known_as.json",             # the names readers know its articles by (wikikit.known_as)
@@ -188,9 +189,18 @@ class Corpus:
     cite_index: Callable[[list], Callable[[str, str], str | tuple | None]] | None = None
     #: THE BOOK'S LAST WORD ON A TRANSCRIBER'S LINK, whose target can say outright
     #: what it means (`[[Hastings, Selina (DNB00)|…]]`): ``settle_link(rows)``
-    #: returns ``settle(target, picked)`` -> the filename to link, or None for no
-    #: link.  ``picked`` is the resolver's own answer (or None).
-    settle_link: Callable[[list], Callable[[str, str | None], str | None]] | None = None
+    #: returns ``settle(target, picked, person)`` -> the filename to link, or None
+    #: for no link.  ``picked`` is the resolver's own answer (or None);
+    #: ``person(clue)`` says whose life a clue names (`xrefs.people`), and with
+    #: None whom the link's words and those about it do.  Asked of every link a
+    #: transcriber made, a target with a year in it ("Evans, John (1767-1827)")
+    #: too, which anywhere else is a citation.
+    settle_link: Callable[[list], Callable[..., str | None]] | None = None
+    #: A LINK TEMPLATE THAT NAMES A PAGE OF THIS BOOK: ``own_link(raw)`` -> the
+    #: target as a transcriber's own link would write it, or None.  `{{DNB
+    #: lkpl|Mill, William Hodge|Dr. Mill}}` cites another work in EB1911 and is a
+    #: cross-reference in the DNB.  None = every such template cites another work.
+    own_link: Callable[[str], str | None] | None = None
     #: THE PARTS OF AN ARTICLE the book numbers in its running text (Anthon's
     #: "—II. A king of Thebes"): ``article_parts(body)`` -> [(position, name)]
     #: over the walked body.  Each is an anchor `cite_index` can name.

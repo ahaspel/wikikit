@@ -5,6 +5,7 @@ from pathlib import Path
 
 from sqlalchemy import func
 
+from wikikit.corpora import current_corpus
 from wikikit.export.sections import detect_sections
 from wikikit.db.models import (
     Article, ArticleContributor, ArticleSegment,
@@ -563,6 +564,14 @@ def _resolve_bio_articles(session, contrib_map: dict[str, dict],
     # the roster.)
 
 
+def _pages_read() -> dict:
+    """The book's `pages_read.json`: "vol:page" -> when, and why, it was read."""
+    book = current_corpus()
+    if not book.has_data("pages_read.json"):
+        return {}
+    return json.loads(book.data("pages_read.json").read_text(encoding="utf-8"))
+
+
 def _source_quality(session, article: Article) -> dict:
     """Build source quality metadata from page quality levels.
 
@@ -570,7 +579,11 @@ def _source_quality(session, article: Article) -> dict:
     is no OCR: complete, it carries no warning and no margin marker, only a
     quiet note (`transcribed_pages`) that it is not yet proofread by a person;
     incomplete — a strip refused or unread — it is level 2, "problematic", and
-    marked like any other (user, 2026-10-07)."""
+    marked like any other (user, 2026-10-07).
+
+    A page Wikisource left unproofread that the book has READ against the scan
+    (`pages_read.json`) is proofread, by us: no warning (user, 2026-12-28)."""
+    read = _pages_read()
     pages = (
         session.query(SourcePage)
         .filter(
@@ -586,6 +599,8 @@ def _source_quality(session, article: Article) -> dict:
     for page in pages:
         m = re.search(r'pagequality level="(\d)"', page.wikitext or page.raw_text or "")
         level = int(m.group(1)) if m else 3  # default to proofread
+        if f"{article.volume}:{page.page_number}" in read:
+            level = max(level, 3)
         if page.source_name == "scan" and level == 1:
             transcribed.append(page.page_number)
             level = 3                         # warns of nothing: not OCR
@@ -768,6 +783,25 @@ def _placed_here(body: str, surface: str) -> bool:
     return bool(_HERE_AFTER.match(after))
 
 
+def _settled(resolver, m, body, fn, section, self_fn):
+    """A transcriber's own link, as the book has it (`Corpus.settle_link`)."""
+    if m["xref_type"] != "link" or m.get("window") or not resolver.settle:
+        return fn, section
+
+    def person(clue=None):
+        if clue is None:
+            from wikikit.pipeline.stages.elements._people import clue_of_link
+            i = body.find(m["surface_text"])
+            clue = clue_of_link(body, i, i + len(m["surface_text"]),
+                                strip_marker_tokens(m["display"], "")) if i >= 0 else None
+        return resolver.resolve_person_named(clue, self_fn)[0] if clue else None
+
+    settled = resolver.settle(m["target"], fn, person)
+    if settled == fn:
+        return fn, section
+    return (settled if settled != self_fn else None), None
+
+
 def _xrefs_from_body(body, article_id, resolver, fn_to_id=None, self_fn=None):
     """The candidate-source half of the xref decorator: extract every
     reference from the body and resolve it through the shared ``LinkResolver``
@@ -816,6 +850,7 @@ def _xrefs_from_body(body, article_id, resolver, fn_to_id=None, self_fn=None):
             fn, section = resolver.resolve_titled(
                 m["normalized_target"], self_fn=self_fn,
                 prose=prose_window(body, m["surface_text"]))
+            fn, section = _settled(resolver, m, body, fn, section, self_fn)
             if fn is None:                  # noise, as the extractor took it for
                 continue
         elif m["xref_type"] == "author":
@@ -850,10 +885,7 @@ def _xrefs_from_body(body, article_id, resolver, fn_to_id=None, self_fn=None):
             # The name-cut that bound — the bake shortens a window-stamp's
             # display to exactly these words (a full-length cut is a no-op).
             xr.matched_cut = cut
-            if m["xref_type"] == "link" and not m.get("window") and resolver.settle:
-                settled = resolver.settle(m["target"], fn)
-                if settled != fn:
-                    fn, section = settled if settled != self_fn else None, None
+            fn, section = _settled(resolver, m, body, fn, section, self_fn)
         xr.target_article_id = fn_to_id.get(fn) if fn else None
         xr.target_section = section
         if fn and m["xref_type"] != "section":

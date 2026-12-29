@@ -66,6 +66,14 @@ def test_the_books_own_transcription_is_no_ocr():
     assert q["unproofed_pages"] == {"323": 1} and q["lowest_level"] == 1
 
 
+def test_a_page_the_book_has_read_warns_of_nothing(monkeypatch):
+    monkeypatch.setattr(article_json, "_pages_read", lambda: {"27:323": "p. 313, read"})
+    q = quality([page(323, 1, "wikisource"), page(324, 4, "wikisource")])
+    assert q["unproofed_pages"] == {} and q["lowest_level"] == 3
+    q = quality([page(323, 1, "wikisource"), page(324, 1, "wikisource")])
+    assert q["unproofed_pages"] == {"324": 1} and q["lowest_level"] == 1   # one page unread: still true
+
+
 def article(sq):
     return {"title": "TROPINE", "volume": 27, "page_start": 323, "page_end": 325, "body": "Tropine.",
             "filename": "x.json", "source_quality": sq, "contributors": []}

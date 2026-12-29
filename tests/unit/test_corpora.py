@@ -99,6 +99,7 @@ def test_every_field_is_read_by_something():
     #   author      epub.build — dc:creator
     #   dataset_repo  export.huggingface — where the dataset goes
     #   search_example  epub.build — the full-text search box
+    #   own_link     elements/_link.py — the link template that names this book's page
     #   settle_link  link_resolver.LinkResolver — the last word on a transcriber's link
     #   cite_index  link_resolver.LinkResolver — what they mean
     #   article_end, addresses_by_place  super_detect.detect_boundaries — an
@@ -127,7 +128,7 @@ def test_every_field_is_read_by_something():
     #               of the engine's site pages
     #   site_dir    site.build — the book's own pages, served beside them
     assert fields == {"title_end", "title_qualifier", "article_end", "addresses_by_place",
-                      "reference_cues", "articles_are_people", "cited_names", "cite_index", "settle_link", "article_parts", "parts_apart", "one_alphabet", "dash_paragraphs", "transcription_notice",
+                      "reference_cues", "articles_are_people", "cited_names", "cite_index", "settle_link", "own_link", "article_parts", "parts_apart", "one_alphabet", "dash_paragraphs", "transcription_notice",
                       "transcriber", "topics", "dataset_name", "dataset_repo", "search_example", "author",
                       "work_name", "edition_label", "monogram", "search_key", "search_index",
                       "analytics_code", "volume_scans_url", "contributor_example",

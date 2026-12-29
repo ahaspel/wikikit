@@ -65,8 +65,39 @@ def test_display_markup_is_preserved():
     assert "«I»" in walk(PORSON_WALKED)
 
 
+def test_in_the_book_it_names_it_is_a_cross_reference(monkeypatch):
+    """The DNB's own `{{DNB lkpl}}`: the book says so (`Corpus.own_link`)."""
+    from wikikit.pipeline.stages.elements import _link
+    book = type("Book", (), {"own_link": staticmethod(
+        lambda raw: "Porson, Richard (DNB00)" if "DNB lkpl" in raw else None)})
+    monkeypatch.setattr(_link, "current_corpus", lambda: book)
+
+    assert "«LN:Porson, Richard (DNB00)|«I»Dict. Nat. Biog.«/I»«/LN»" in walk(PORSON_WALKED)
+    inside = walk("of {{DNB lkpl|Porson, Richard|Richard Porson [q. v.]}}, and")
+    assert "|Richard Porson«/LN» [q. v.], and" in inside              # the cue is not the link's
+    late = walk("and {{DNB lkpl|Porson, Richard|Porson [q. v.] A rising by the island}}ers")
+    assert "|Porson«/LN» [q. v.] A rising by the islanders" in late
+    assert "«LN" not in walk("in {{DAB lkpl|Porson, Richard|Dict. of Austr. Biog.}}")
+
+
 def test_eb1911_lkpl_still_links():
     """Control: the fix narrows ONE template, not the whole target-first family."""
     out = walk("see {{EB1911 lkpl|Aachen|Aix-la-Chapelle}} there", volume=1)
 
     assert "«LN" in out and "Aix-la-Chapelle" in out
+
+
+def test_a_dated_target_is_the_books_to_settle():
+    """"Evans, John (1767-1827)" has a year in it, as a citation does."""
+    from wikikit.export.article_json import _xrefs_from_body
+    said = []
+
+    class Resolver:
+        settle = staticmethod(lambda target, picked, person: said.append((target, person())) or "evans.json")
+        adjudicated = staticmethod(lambda *a, **k: None)
+        resolve_titled = staticmethod(lambda *a, **k: (None, None))
+        resolve_person_named = staticmethod(lambda clue, self_fn: (clue, None))
+    body = "by his friend, «LN:Evans, John (1767-1827) (DNB00)|John Evans«/LN» (1767–1827) [q. v.], and"
+    refs = _xrefs_from_body(body, 1, Resolver, {"evans.json": 7}, "rees.json")
+    assert [x.target_article_id for x in refs] == [7]
+    assert said == [("Evans, John (1767-1827) (DNB00)", "John Evans (1767–1827)")]

@@ -12,16 +12,16 @@ from __future__ import annotations
 import re
 from functools import lru_cache
 
-from wikikit.markers import MARKER_TOKEN_RE
+from wikikit.markers import MARKER_TOKEN_RE, markers_to_text
 from wikikit.pipeline.stages.elements._link import ln_marker
 from wikikit.pipeline.stages.elements._references import _bracketed
 from wikikit.xrefs.people import named
 
 _REACH = 400        # raw characters back from the cue: a name, its dates and titles
 #: a link just before the cue, or before the dates it is followed by, is the reference
-_LINKED = re.compile(r"«/LN»(?:«/[A-Z]+»|[\s,]|\([^()]*\))*\Z")
+_LINKED = re.compile(r"«/(?:LN|AL)»(?:«/[A-Z]+»|[\s,]|\([^()]*\))*\Z")
 #: what no name reaches across
-_EDGE = re.compile(r"«P»|«/LN»|«/TITLE»|«/?(?:TD|TR|TABLE|FN|CTR|BR)\b[^»]*»|\x01|\x03")
+_EDGE = re.compile(r"«P»|«/(?:LN|AL)»|«/TITLE»|«/?(?:TD|TR|TABLE|FN|CTR|BR)\b[^»]*»|\x01|\x03")
 
 
 @lru_cache(maxsize=8)
@@ -101,8 +101,8 @@ def _stamp_named(body: str, listed) -> str:
     for cue in _pattern(cues).finditer(body):
         lo, hi, past = max(past, cue.start() - _REACH), cue.start(), cue.end()
         near = body[lo:hi]
-        if _LINKED.search(near):
-            continue
+        if _LINKED.search(near) or near.rfind("«LN") > near.rfind("«/LN»"):
+            continue                                       # the link is the reference
         edges = [m.end() for m in _EDGE.finditer(near)]
         lo += edges[-1] if edges else 0
         plain, at = _unmarked(body, lo, hi)
@@ -117,6 +117,19 @@ def _stamp_named(body: str, listed) -> str:
         out += [body[done:a], ln_marker(clue, name, kind="person")]
         done = b
     return "".join(out) + body[done:]
+
+
+def clue_of_link(body: str, start: int, end: int, name: str) -> str | None:
+    """Who a link's words name, read as the name before a cue is: what stands
+    before the link, its ``name``, and the dates and titles up to the cue."""
+    lo = max(0, start - _REACH)
+    edges = [m.end() for m in _EDGE.finditer(body, lo, start)]
+    before = markers_to_text(body[edges[-1] if edges else lo:start])
+    said = re.match(r"[^\[\]«»]{0,140}(?=\[)", body[end:])
+    for after in ([said[0]] if said else []) + [""]:
+        if who := named(before + name + after):
+            return who.clue
+    return None
 
 
 def _unmarked(body: str, lo: int, hi: int) -> tuple[str, list[int]]:
