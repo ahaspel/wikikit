@@ -42,6 +42,7 @@ from wikikit.scan import cut, supplied
 from wikikit.scan.supplied import page_id
 from wikikit.scan.transcribe import PARA
 from wikikit.scan.vocabulary import IMAGE_SRC, _render, render_table
+from wikikit.util.faces import GREEK_FACE
 
 DESK_RENDER_JS = Path(__file__).resolve().parent / "desk_render.js"
 #: A desk's text face, Junicode, whole (Peter S. Baker, OFL: its licence
@@ -50,7 +51,7 @@ DESK_RENDER_JS = Path(__file__).resolve().parent / "desk_render.js"
 #: user's choice, 2026-10-18).  Never a font host's subsets: Google Fonts cuts
 #: a face by script and leaves out the rarer combining marks (the breve of y̆),
 #: so a marked letter came from another font, its mark unplaced.  The site's
-#: Greek face (GFS Didot, `epub.build.GREEK_FACE`) goes beside it, for a desk
+#: Greek face (GFS Didot, `util.faces.GREEK_FACE`) goes beside it, for a desk
 #: that keeps the site's Georgia (the Century's).
 DESK_FONTS = Path(__file__).resolve().parent / "desk_fonts"
 _LINK_RE = re.compile(r"<a\b[^>]*>(.*?)</a>", re.S)
@@ -215,7 +216,6 @@ def bundle(pages: list[tuple[int, int]], scans: dict[tuple[int, int], Image.Imag
 
     The desk's fonts go beside them, as fonts/ (`DESK_FONTS`, and the site's
     Greek face)."""
-    from wikikit.epub.build import GREEK_FACE
     out.mkdir(parents=True, exist_ok=True)
     shutil.copytree(DESK_FONTS, out / "fonts", dirs_exist_ok=True)
     for font in GREEK_FACE:

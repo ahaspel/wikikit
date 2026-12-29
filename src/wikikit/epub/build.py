@@ -58,6 +58,7 @@ MATH_PNG_SRC = os.path.join(ROOT, current_corpus().derived("math_png"))
 # (the user's missing-topics/search report; the missing-glyph report earlier).
 # Byte-reproducibility of the container yields to revision identity.
 import datetime as _dt
+from wikikit.util.faces import GREEK_FACE
 from wikikit.util.strings import fold_accents, spell_ligatures
 from wikikit.export.article_json import book_order
 _MODIFIED = _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -66,12 +67,6 @@ _MEDIA = {"png": "image/png", "jpg": "image/jpeg", "jpeg": "image/jpeg",
           "gif": "image/gif", "svg": "image/svg+xml"}
 
 
-#: The Greek face's fonts (GFS Didot, the site's own copies), which epub.css's
-#: @font-face rules name by bare filename: written beside the stylesheet — the
-#: EPUB's OEBPS/, the MDX's .mdd (wikikit.mdx.build).
-GREEK_FACE = tuple(os.path.join(os.path.dirname(os.path.dirname(__file__)), "site", "pages",
-                                f"gfs-didot-{style}.woff2")
-                   for style in ("regular", "italic", "bold", "bold-italic"))
 FONT_URL_RE = re.compile(r'url\("([^"]+)"\)')
 FONT_FACE_RE = re.compile(r"@font-face\s*\{[^}]*\}\s*")
 
