@@ -15,8 +15,8 @@ from wikikit.pipeline.stages.single_quotes import curly_singles
     ("''Hamlet'': whether 'tis nobler; 'Twas in a crowd", "''Hamlet'': whether ’tis nobler; ’Twas in a crowd"),
     ("the '45, and the '49 officers, but '12. A Letter' of Æthelwulf 's", "the ’45, and the ’49 officers, but ‘12. A Letter’ of Æthelwulf ’s"),
     # a mark standing loose
-    ("called ' Theses ' and ' Lives '. Then", "called ‘ Theses ’ and ‘ Lives ’. Then"),
-    ("'The Fisher's Knot '(R.A. 1871); `Steady, John'", "‘The Fisher’s Knot ’(R.A. 1871); ‘Steady, John’"),
+    ("called ' Theses ' and ' Lives '. Then", "called ‘Theses’ and ‘Lives’. Then"),
+    ("'The Fisher's Knot '(R.A. 1871); `Steady, John'", "‘The Fisher’s Knot’(R.A. 1871); ‘Steady, John’"),
     ("on 31 May,'for once speak,' M.P.'s", "on 31 May,‘for once speak,’ M.P.’s"),
     # markup looked through
     ("{{sc|Coxe}}'s ''Walpole'', the '[[Notes and Queries]]' and '{{sc|Arthur Brooke}}'",
@@ -39,3 +39,19 @@ def test_a_mark_is_read_by_what_stands_beside_it(typed, printed):
 ])
 def test_primes_and_markup_are_left_alone(text):
     assert curly_singles(text) == text
+
+
+@pytest.mark.parametrize("typed, printed", [
+    ("Browning's poem ' Clive ' (1880)", "Browning’s poem ‘Clive’ (1880)"),
+    ("his ‘ Botanick Essays ’ formed; ‘ Folly; ’ Celinda", "his ‘Botanick Essays’ formed; ‘Folly;’ Celinda"),
+    ("‘Lives of \"Blackwood\" ’), 1858", "‘Lives of \"Blackwood\"’), 1858"),
+    ("as ‘The Lady of Lyons ‘ by the first", "as ‘The Lady of Lyons’ by the first"),
+    # a ’ that opens, turned about; an apostrophe that begins a word is not
+    ("and ’The Bells of England’ (in", "and ‘The Bells of England’ (in"),
+    ("Nehemiah ’Hiyun, who was suspected", "Nehemiah ’Hiyun, who was suspected"),
+    ("and ’tis said in the king’s name", "and ’tis said in the king’s name"),
+    ("began ‘ . . . and so on’", "began ‘ . . . and so on’"),
+])
+def test_a_space_inside_the_marks_goes_and_a_mark_the_wrong_way_is_turned(typed, printed):
+    assert curly_singles(typed) == printed
+    assert curly_singles(printed) == printed

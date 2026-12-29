@@ -7,7 +7,11 @@ through: within or after a word it is an apostrophe or closes a quotation (’,
 the same sign), before one it opens (‘).  What that cannot settle is settled by
 the word (’tis, the ’45) or by whether a quotation is open.  A prime (81° 5')
 is left as it is, and so is markup: runs of two or more, tags, a template's
-name, a link's target."""
+name, a link's target.
+
+A space the transcriber left inside the marks (‘ Clive ’) is no part of the
+book and goes; a ’ typed for the ‘ that opens (’History of New Zealand’) is
+turned about when a quotation it could open is closed further on."""
 from __future__ import annotations
 
 import re
@@ -27,10 +31,13 @@ _DEGREES = re.compile(r"(?:°|\bdeg\.?)\s*\d+(?:\.\d+)?$|\d\s*(?:ft|feet)\s*$")
 _SECONDS = re.compile(r"\s*\d+(?:\.\d+)?\s*(?:\"|″|'')")
 _OPENS_AFTER = set("([{—–=*#:/“‘\"")
 _ENDS = set(".,;:!?)]}—–")
+#: What follows a ’ that should be a ‘: words with no mark among them, then a
+#: mark that closes (a stop, a space or the end after it).
+_CLOSES_AHEAD = re.compile(r"[^‘’'`\n]{3,200}['’](?=[\s.,;:)\]]|\Z)")
 
 
 def curly_singles(stream: str) -> str:
-    if "'" not in stream:
+    if not any(mark in stream for mark in "'‘’`"):
         return stream
     masked = _BREAK.sub(lambda m: ("\n" if m[0][0] == "<" else " ") * len(m[0]), stream)
     masked = _MASK.sub(lambda m: "\0" * len(m[0]), masked)
@@ -52,6 +59,12 @@ def curly_singles(stream: str) -> str:
             i += 1
         return "" if i >= size or masked[i] in "\n|" else masked[i]
 
+    def close_up(space: int, mark: int) -> None:
+        """The one space between a mark and the words it encloses, taken out."""
+        beyond = 2 * space - mark
+        if 0 <= beyond < size and masked[space] == " " and (masked[beyond].isalnum() or beyond < space and masked[beyond] in ".,;:!?)]\"”"):
+            out[space] = ""
+
     is_open = False
     for m in re.finditer(r"['‘’`]|\n\s*\n", masked):
         i, mark = m.start(), m[0]
@@ -59,7 +72,12 @@ def curly_singles(stream: str) -> str:
             is_open = False
             continue
         if mark == "‘":
+            if is_open and before(i).isspace() and after(i).isspace() and not _CLOSES_AHEAD.match(masked, i + 1):
+                out[i], is_open = "’", False                      # ‘The Lady of Lyons ‘ by
+                close_up(i - 1, i)
+                continue
             is_open = True
+            close_up(i + 1, i)
             continue
         p, n = before(i), after(i)
         if mark == "`":                                           # typed for a ‘
@@ -67,6 +85,12 @@ def curly_singles(stream: str) -> str:
                 out[i], is_open = "‘", True
             continue
         if mark == "’":
+            if p.isspace() and n.isalpha() and not is_open and not _CUT_WORD.match(masked, i + 1) \
+                    and _CLOSES_AHEAD.match(masked, i + 1):
+                out[i], is_open = "‘", True
+                continue
+            if is_open and p.isspace() and (n in ("", "(") or n.isspace() or n in _ENDS):
+                close_up(i - 1, i)
             is_open = is_open and p.isalpha() and n.isalpha()
             continue
         ahead = masked[i + 1:i + 14]
@@ -87,6 +111,10 @@ def curly_singles(stream: str) -> str:
             continue
         else:
             new = "‘"
+        if new == "‘":
+            close_up(i + 1, i)
+        elif is_open and p.isspace() and (n in ("", "(") or n.isspace() or n in _ENDS):
+            close_up(i - 1, i)
         is_open = new == "‘" or is_open and p.isalpha() and n.isalpha()
         out[i] = new
     return "".join(out)
