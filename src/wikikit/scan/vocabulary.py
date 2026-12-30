@@ -276,6 +276,12 @@ def render_table() -> dict:
     para = _render(f"A{PARAGRAPH}Z")
     table["paragraph"] = para.removeprefix("A").removesuffix("Z")
     table["around a block"] = _around_a_block(table)
+    # a footnote, `<ref>` at its mark: the engine carries it to the viewer
+    # whole, which numbers it; the desk numbers it itself
+    note = _render(f"A<ref>{_PROBE}</ref> Z").partition(_PROBE)
+    if not note[1] or "<ref" in note[0]:
+        raise ValueError(f"the engine no longer reads a footnote: {note!r}")
+    table["note"] = [note[0].removeprefix("A"), note[2].removesuffix(" Z")]
     # the tables: each allowed opening as the engine renders it, and the close
     # — measured; rows and cells are the plain <tr>/<td> the parity gate checks.
     # {"open": {opening as written: html}, "close": html}

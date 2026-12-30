@@ -453,11 +453,13 @@ _FRAME = re.compile(r'^<noinclude><pagequality level="\d" user="[^"]*" />(.*?)</
 
 
 def page_parts(raw: str) -> tuple[str, str, str]:
-    """(running head, body, furniture) of an assembled page."""
+    """(running head, body, furniture) of an assembled page.  A running head
+    carries no bold: it is never published, and where the reading marked the
+    guide words' heavy type a proofreader had it to clear by hand."""
     m = _FRAME.match(raw)
     if not m:
         raise ValueError(f"not a page as assembly frames it: {raw[:80]!r}")
-    return m.group(1), m.group(2), m.group(3)
+    return m.group(1).replace("'''", ""), m.group(2), m.group(3)
 
 
 def framed(head: str, body: str, furniture: str, level: int) -> str:

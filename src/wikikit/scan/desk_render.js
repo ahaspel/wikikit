@@ -22,7 +22,7 @@
   // Template constructs are `{{name|body}}`; the others are spelled out.
   const SPELLED = { bold: true, italic: true, sup: true, sub: true, math: true, paragraph: true,
                     poem: true, table: true, figure: true, inset: true, nop: true, resumes: true,
-                    gap: true, quotes: true, "around a block": true };
+                    gap: true, quotes: true, note: true, "around a block": true };
 
   // A formula, lifted out whole as the engine lifts it, comes back as a span
   // of its (escaped) LaTeX for the page to typeset with KaTeX, as the viewer
@@ -37,7 +37,7 @@
   // Every construct opens with this mark, so the text after a block can tell
   // words (which may open a paragraph) from another construct (which does not).
   const ELEMENT = "\u0007";
-  const NOT_TEXT = /^[\u0002\u0004\u0005\u0006\u0007]/;
+  const NOT_TEXT = /^[\u0002\u0004\u0005\u0006\u0007\u0008]/;
 
   // A block's END and the newline after it -> a paragraph or a space.
   function afterBlocks(t, table) {
@@ -243,6 +243,31 @@
     return out + s.slice(i);
   }
 
+  // A footnote, written <ref>…</ref> at its mark: its number stands there, and
+  // the page's notes are listed at its foot, as the site lists an article's.
+  // <ref name=x/> repeats the mark of the note named x.
+  const NOTE = /&lt;ref(?:\s+name\s*=\s*"?([^"&\/]+?)"?)?\s*(?:\/&gt;|&gt;([\s\S]*?)&lt;\/ref&gt;)/g;
+
+  // The page's notes, lifted out: `notes` gets {name, text} for each.
+  function liftNotes(t, notes, leaks) {
+    t = t.replace(NOTE, (m, name, body) => {
+      const named = name ? notes.findIndex(n => n.name === name) : -1;
+      if (named < 0 && !(body || "").trim()) return m;
+      if (named < 0) notes.push({ name: name || "", text: body.trim() });
+      return "\u0008" + (named < 0 ? notes.length - 1 : named) + "\u0008";
+    });
+    for (const m of t.match(/&lt;\/?ref\b[^&\n]*&gt;/g) || []) {
+      leaks.push(m.replace("&lt;", "<").replace("&gt;", ">"));
+    }
+    return t;
+  }
+
+  const noteMark = n => '<sup class="note">' + n + "</sup>";
+  function notesHtml(notes) {
+    return '<div class="notes" style="font-size:83%;border-top:1px solid;margin-top:1.5em;padding-top:.5em">'
+      + notes.map((n, i) => "<div>" + noteMark(i + 1) + " " + n.html + "</div>").join("") + "</div>";
+  }
+
   function render(text, table, files) {
     let t = String(text).replace(/\r/g, "").trim();
     if (table.quotes && table.quotes.on) t = curlyQuotes(t, table.quotes);
@@ -282,6 +307,8 @@
         return ELEMENT + table.gap.unit.repeat(Math.max(1, k));
       });
     }
+    const notes = [];
+    if (table.note) t = liftNotes(t, notes, leaks);
     // blocks of lines, lifted out whole: their newlines are lines, not spaces
     // (a table measured before the engine kept lines has none: shown as typed)
     const poems = [];
@@ -297,18 +324,23 @@
       tables.push(tableHtml(attrs, body, table, tex, leaks));
       return lead + "\n\u0004" + (tables.length - 1) + "\u0004\n\n";
     });
-    t = afterBlocks(templates(t, table), table);
     // paragraphs: a blank line; any other newline is a space
-    const paras = t.split(/\n[ \t]*\n\s*/).map(p => p.replace(/\s*\n\s*/g, " "));
-    const out = paras.map(p => {
-      const lone = p.trim().match(/^\u0004(\d+)\u0004$/);
-      return lone ? tables[+lone[1]] : inline(p, table, tex, leaks);
-    });
-    const html = out.filter(p => p !== "").join(table.paragraph)
+    const flow = s => afterBlocks(templates(s, table), table)
+      .split(/\n[ \t]*\n\s*/).map(p => p.replace(/\s*\n\s*/g, " "))
+      .map(p => {
+        const lone = p.trim().match(/^\u0004(\d+)\u0004$/);
+        return lone ? tables[+lone[1]] : inline(p, table, tex, leaks);
+      })
+      .filter(p => p !== "").join(table.paragraph)
       .replace(/\u0005(\d+)\u0005/g, (m, i) => poems[+i])
       .replace(/\u0006(\d+)\u0006/g, (m, i) => images[+i])
       .split(ELEMENT).join("");
-    return { html: html, leaks: leaks };
+    let html = flow(t);
+    if (!notes.length) return { html: html, leaks: leaks };
+    for (const n of notes) n.html = flow(n.text).trim();
+    html = html.replace(/\u0008(\d+)\u0008/g, (m, i) => noteMark(+i + 1));
+    return { html: html + notesHtml(notes), leaks: leaks,
+             notes: notes.map(n => ({ name: n.name, html: n.html })) };
   }
 
   const api = { render: render, curlyQuotes: curlyQuotes };

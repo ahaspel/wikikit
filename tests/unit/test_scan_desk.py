@@ -240,9 +240,30 @@ def test_a_page_is_its_fetchers_until_given_away(tmp_path, monkeypatch):
     "a\n\n{{smaller|{{c|Egyptian. Hieroglyphic. Hieratic.}}}}\n\nb",
     "a\n\n{{c|{{smaller|Egyptian. Hieroglyphic. Hieratic.}}}}\n\nb",
     "a {{smaller|small words}} b",
+    # footnotes, at their marks (vol. 9 p. 722, Napoleon I.)
+    "'''Napoleon I.''' ('''Buonaparte'''<ref>The spelling ''Buonaparte'' was used\nby his father.</ref>). "
+    "Born Jan. 7, 1768<ref>Aug. 15, 1769, {{smaller|is}} the common date.</ref>: died",
+    "a<ref name=x>q</ref> b<ref name=x/> c<ref name=\"y-z\">r\n\ns</ref> d",
+    "a {{smaller|b<ref>of <math>x</math></ref> c}} ''d<ref>q ''e'' f</ref> g''",
+    "a\n{{smaller block|q}}\n<ref>n</ref> b",
 ])
 def test_a_whole_page_renders_as_the_engine_does(text):
     assert parity([text]) == []
+
+
+def test_a_footnote_is_numbered_at_its_mark_and_listed_at_the_foot():
+    [shown] = desk_render(["one<ref>first ''note''</ref> two<ref name=b>second</ref> three<ref name=b/>"],
+                          render_table())
+    assert shown["leaks"] == [] and "ref" not in shown["html"]
+    body, _, foot = shown["html"].partition('<div class="notes"')
+    assert body == ('one<sup class="note">1</sup> two<sup class="note">2</sup> three<sup class="note">2</sup>')
+    assert "first <i>note</i>" in foot and foot.count("second") == 1
+
+
+@pytest.mark.parametrize("text", ["a<ref>never closed", "a</ref> b", "a<ref name=x/> b"])
+def test_a_footnote_left_open_or_without_text_is_a_leak(text):
+    [shown] = desk_render([text], render_table())
+    assert shown["leaks"]
 
 
 def test_a_figure_shows_the_desks_own_copy():

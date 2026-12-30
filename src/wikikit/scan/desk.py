@@ -57,6 +57,8 @@ DESK_FONTS = Path(__file__).resolve().parent / "desk_fonts"
 _LINK_RE = re.compile(r"<a\b[^>]*>(.*?)</a>", re.S)
 #: A formula as desk_render.js leaves it for KaTeX (its LaTeX escaped, so no "<").
 _TEX_RE = re.compile(r'<span class="tex">[^<]*</span>')
+#: A footnote's number, as desk_render.js sets it at the note's mark.
+_NOTE_MARK_RE = re.compile(r'<sup class="note">(\d+)</sup>')
 #: An anchor the engine makes FROM the content (a margin heading's
 #: id="section-<its words>") is a link target, not the construct's look:
 #: render_table leaves it out of the desk, so parity leaves it out of the engine.
@@ -324,6 +326,20 @@ def _strip_signal(text: str) -> str:
     return t
 
 
+def _notes_at_marks(shown: dict, table: dict) -> str:
+    """The desk's html with each footnote back at its mark, as the engine
+    carries it: the numbers and the list at the page's foot are the reader's."""
+    notes = shown.get("notes")
+    if not notes:
+        return shown["html"]
+    opened, close = table["note"]
+    def whole(m: re.Match) -> str:
+        note = notes[int(m.group(1)) - 1]
+        named = opened.replace(":", f"[{note['name']}]:") if note["name"] else opened
+        return named + note["html"] + close
+    return _NOTE_MARK_RE.sub(whole, shown["html"].partition('<div class="notes"')[0])
+
+
 def parity(texts: list[str]) -> list[tuple[str, str, str]]:
     """(text, desk html, engine html) for every reading the desk would render
     differently from the engine — or would flag as a leak."""
@@ -339,7 +355,7 @@ def parity(texts: list[str]) -> list[tuple[str, str, str]]:
         # desk — so both sides hold the engine's stand-in for it.  Both sides
         # are compared as characters: &nbsp; and \xa0 are one space.
         # A figure's image is the site's file there and the desk's copy here.
-        desk = html.unescape(IMAGE_SRC.sub('src=""', _TEX_RE.sub(table["math"][0], d["html"])))
+        desk = html.unescape(IMAGE_SRC.sub('src=""', _TEX_RE.sub(table["math"][0], _notes_at_marks(d, table))))
         engine = html.unescape(IMAGE_SRC.sub('src=""', engine))
         if d["leaks"] or desk != engine:
             out.append((text, desk, engine))

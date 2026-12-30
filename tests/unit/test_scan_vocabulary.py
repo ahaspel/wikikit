@@ -6,7 +6,7 @@ from wikikit.scan.vocabulary import TYPESET, VOCABULARY, prompt_text, render_tab
 
 def test_every_construct_renders_through_the_engine_and_nothing_leaks():
     table = render_table()
-    page_forms = {"resumes", "figure", "inset", "nop", "br", "gap", "quotes", "around a block"}
+    page_forms = {"resumes", "figure", "inset", "nop", "br", "gap", "quotes", "around a block", "note"}
     assert set(table) == {c.name for c in VOCABULARY} | {"paragraph", "table"} | page_forms
     for name, value in table.items():
         if name in TYPESET or name in page_forms:
@@ -14,6 +14,7 @@ def test_every_construct_renders_through_the_engine_and_nothing_leaks():
         html = "".join(value[:2]) if isinstance(value, list) else value
         assert "{{" not in html and "'''" not in html and "«" not in html, (name, html)
     assert table["bold"] == ["<b>", "</b>", " "]
+    assert table["note"] == ["«FN:", "«/FN»"]          # carried whole: the reader numbers it
     assert table["smaller block"][2] == "<p>"          # a block ends its paragraph
     assert table["paragraph"] == "<p>"
 
