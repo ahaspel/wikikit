@@ -26,6 +26,14 @@ Format of `data/corrections.json`:
 Keys are `"{volume}:{page}"` strings.  Lookup is by volume prefix; the
 page number is informational (helps a human locate the source typo)
 and doesn't affect application order.
+
+NOTES.  `data/notes.json` holds what the book's own editors published about
+its text later (the DNB's Errata of 1904), as footnotes: the text stays as
+printed.  Same keys; each entry is the place and the note,
+
+    {"before": "elected master in 1614.", "after": " He", "note": "Errata, 1904: ..."}
+
+and is set as `<ref>note</ref>` between the two, once the corrections are in.
 """
 
 from __future__ import annotations
@@ -33,6 +41,7 @@ from __future__ import annotations
 import json
 
 _cache: dict | None = None
+_notes: dict | None = None
 
 
 def load_corrections() -> dict:
@@ -56,10 +65,30 @@ def load_corrections() -> dict:
     return _cache
 
 
+def load_notes() -> dict:
+    """The book's `notes.json`, loaded once; {} for a book that declares none."""
+    global _notes
+    if _notes is None:
+        from wikikit.corpora import current_corpus
+        book = current_corpus()
+        _notes = json.loads(book.data("notes.json").read_text(encoding="utf-8")) if book.has_data("notes.json") else {}
+    return _notes
+
+
+def _set_notes(text: str, vol_prefix: str) -> str:
+    """Each note at its place: once set, its two sides no longer meet, so
+    setting twice is a no-op."""
+    for key, entries in load_notes().items():
+        if key.startswith(vol_prefix):
+            for n in entries:
+                text = text.replace(n["before"] + n["after"], f"{n['before']}<ref>{n['note']}</ref>{n['after']}")
+    return text
+
+
 def apply_corrections(text: str, volume: int) -> str:
     """Apply every `corrections.json` entry whose key begins with
-    `"{volume}:"` to `text`.  Each entry is a literal `str.replace`,
-    so applying twice is a no-op."""
+    `"{volume}:"` to `text`, then set the volume's notes.  Each entry is a
+    literal `str.replace`, so applying twice is a no-op."""
     corrs = load_corrections()
     vol_prefix = f"{volume}:"
     for key, entries in corrs.items():
@@ -70,11 +99,11 @@ def apply_corrections(text: str, volume: int) -> str:
         for c in entries:
             if isinstance(c, dict) and "from" in c and "to" in c:
                 text = text.replace(c["from"], c["to"])
-    return text
+    return _set_notes(text, vol_prefix)
 
 
 def reset_cache() -> None:
-    """Test-only: clear the cache so a changed corrections file is
+    """Test-only: clear the caches so a changed corrections or notes file is
     re-read within a single process."""
-    global _cache
-    _cache = None
+    global _cache, _notes
+    _cache = _notes = None

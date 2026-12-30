@@ -50,6 +50,7 @@ from wikikit.xrefs.cues import ReferenceCue
 # an undeclared one means the feature is off for that book.
 KNOWN_DATA = frozenset({
     "corrections.json",          # source typos, applied as the page is read
+    "notes.json",                # the editors' later corrections, as footnotes
     "pages_read.json",           # unproofread pages the book has read against the scan: no warning
     "patches.json",              # words and formulas laid on fetched pages (wikikit.scan.patches)
     "hyphen_map.json",           # corpus-frequency dehyphenation

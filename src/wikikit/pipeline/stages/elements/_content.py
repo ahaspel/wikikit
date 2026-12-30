@@ -14,7 +14,7 @@ history (user, 2026-12-28): a plain misprint is CORRECTED, in the book's `correc
 whoever found it, and what is left here shows the page's reading with nothing on it.  The
 second arg is a transcriber's opinion, not the book's, and some are wrong ("bloaters" to
 "boaters"), so it is never applied unread.  A book's own printed errata are not this: they
-are apparatus, and ride as `{{tooltip}}`.
+are apparatus, and are footnotes, from the book's `notes.json`.
 
 For `lang`/`dropinitial`/`fqm` the metadata genuinely is droppable: unwrap to the
 display arg.  A nested styler in the display rides through as a classified child node that
