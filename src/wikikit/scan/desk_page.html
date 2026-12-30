@@ -472,8 +472,10 @@ function paint() {
   box.innerHTML = headHtml(head) + "<p>" + out;
   entries(box);
   sized(box);
+  acrossPages(box, text);
   state.anchors = null;
   markFlags(box, pg.flags || []);
+  markedLetters(box);
   paintIssues(pg, leaks);
 }
 /* An entry is a paragraph opening with its headword in bold; a sense opens
@@ -501,6 +503,43 @@ function sized(box) {
       const full = document.createElement("span");
       full.className = "full";
       p.insertBefore(full, n); full.appendChild(n);
+    }
+  }
+}
+/* A small block the page break cuts.  Its first line is on one page and its
+   last (a citation's source) on the next, so neither page alone shows what it
+   is: the one opening the page is marked `runs-on` (unless {{nop}} says a
+   paragraph opens there), the one the page leaves unfinished `runs-over`,
+   for the book's CSS to set as the joined block will be (alaemmle,
+   2026-12-30).  A block opening in bold, "=" or "[" is a note, never a
+   citation. */
+function acrossPages(box, text) {
+  const blocks = [...box.children].filter(e => !e.matches(".rh, .notes, p:empty"));
+  const small = 'div[style*="font-size:83%"]';
+  const first = blocks[0], last = blocks.at(-1);
+  if (first && first.matches(small) && !/^\s*\{\{nop\}\}/i.test(text)) first.classList.add("runs-on");
+  if (last?.nextSibling?.textContent.trim()) return;      // full-size text after it
+  if (!last || last === first && last.classList.contains("runs-on") || !last.matches(small)) return;
+  const words = last.textContent.trim();
+  if (last.querySelector('[style*="text-align:right"]') || /[.!?][)\]’”'"]*$/.test(words)) return;
+  if (/^[=[]/.test(words) || last.firstChild.nodeName === "B") return;
+  last.classList.add("runs-over");
+}
+/* A letter and the marks joined to it, in one face: Firefox takes the mark
+   alone from another font when the reader's has none, and sets it off centre
+   (alaemmle, 2026-12-30).  Greek keeps its own face. */
+const MARKED = /\p{Script=Latin}\p{M}+/gu;
+function markedLetters(box) {
+  const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), nodes = [];
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) nodes.push(n);
+  for (const n of nodes) {
+    if (n.parentElement.closest(".tex")) continue;
+    const found = [...n.data.matchAll(MARKED)];
+    for (const m of found.reverse()) {
+      const letter = n.splitText(m.index);
+      letter.splitText(m[0].length);
+      const s = document.createElement("span"); s.className = "marked";
+      letter.parentNode.replaceChild(s, letter); s.appendChild(letter);
     }
   }
 }

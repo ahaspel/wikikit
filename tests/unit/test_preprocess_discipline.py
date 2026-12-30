@@ -353,10 +353,20 @@ def test_small_type_running_on_across_a_page_is_one_block():
     ("{{smaller block|the end.}}", "{{nop}}{{smaller block|A new one.}}"),
     # the }} closes something else
     ("{{smaller block|a}} and {{sc|b}}", "{{smaller block|c}}"),
+    # a quotation ending in its source is whole: the next page's is another
+    ("{{smaller block|a\n{{right|''Shak.'', {{sc|v}}. 1.}}}}", "{{smaller block|c}}"),
 ])
 def test_small_type_is_fused_only_where_one_block_runs_on(a, b):
     stream, _k, _s = P.stream_with_keys([_Pg(1, a), _Pg(2, b)])
     assert stream.count("{{smaller block|") == 2, stream
+
+
+def test_a_block_reopened_as_small_type_runs_on():
+    # Century vol. 9: the proofreader marks the rest of a block {{smaller|…}}
+    stream, _k, _s = P.stream_with_keys([
+        _Pg(1, "{{smaller block|In the hands of Roman,}}"),
+        _Pg(2, "{{smaller|Frank and Turk.\n{{right|Freeman.}}}}\n\nNext.")])
+    assert stream == "{{smaller block|In the hands of Roman,\nFrank and Turk.\n{{right|Freeman.}}}}\n\nNext."
 
 
 def test_a_nop_keeping_a_list_across_the_page_is_left_alone():

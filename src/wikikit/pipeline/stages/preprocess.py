@@ -102,8 +102,20 @@ _OPENS_WITH_NOP = re.compile(r"(?:[ \t\n]|<section\b[^>\x01]*>)*\{\{nop\}\}(?![ 
 
 #: Small type our pages open and close page by page (`scan.transcribe`).
 _SMALL_OPEN = next(c.open for c in VOCABULARY if c.name == "smaller block")
-_OPENS_WITH_SMALL = re.compile(r"(?:[ \t\n]|<section\b[^>\x01]*>)*" + re.escape(_SMALL_OPEN),
-                               re.IGNORECASE)
+#: The page after may reopen it as `{{smaller|`: a proofreader's way of saying
+#: that the block runs on (Century vol. 9, 16 pages, 2026-12-30).
+_SMALL_REOPENS = (_SMALL_OPEN, next(c.open for c in VOCABULARY if c.name == "smaller"))
+_OPENS_WITH_SMALL = re.compile(r"(?:[ \t\n]|<section\b[^>\x01]*>)*(?:"
+                               + "|".join(map(re.escape, _SMALL_REOPENS)) + ")", re.IGNORECASE)
+_RIGHT_OPEN = next(c.open for c in VOCABULARY if c.name == "right")
+
+
+def _strip_small_open(text: str) -> tuple[str, bool]:
+    """`text` without the small type it opens with, and whether it opened so."""
+    for opening in _SMALL_REOPENS:
+        if text.startswith(opening):
+            return text[len(opening):], True
+    return text, False
 
 
 #: The incoming page opens in running text — past any section tags, not with a
@@ -141,6 +153,15 @@ def _closes_small_block(emitted: str) -> bool:
             return True
         i = emitted.rfind(_SMALL_OPEN, 0, i)
     return False
+
+
+def _ends_set_right(emitted: str) -> bool:
+    """Is the last line of the small block that ends `emitted` set right (a
+    quotation's source)?  The block is then finished: what opens the next page
+    is another."""
+    inner = emitted[:-2].rstrip()
+    i = inner.rfind(_RIGHT_OPEN)
+    return i >= 0 and template_end(inner, i) == len(inner)
 
 
 def _emitted_tail(out: list[str], n: int) -> str:
@@ -240,8 +261,9 @@ def stream_with_keys(
             kept = chunk.lstrip(_SEAM_WS)
             if strip_nop and kept.startswith(PARAGRAPH_ENDS_WITH_PAGE):
                 kept, strip_nop = kept[len(PARAGRAPH_ENDS_WITH_PAGE):].lstrip(_SEAM_WS), False
-            if strip_small and kept.startswith(_SMALL_OPEN):
-                kept, strip_small = kept[len(_SMALL_OPEN):], False
+            if strip_small:
+                kept, opened = _strip_small_open(kept)
+                strip_small = not opened
             if kept:                     # only stop stripping once real content
                 strip_lead = False       # has been emitted, not at an empty gap
             chunk = kept
@@ -285,7 +307,8 @@ def stream_with_keys(
             # "semi-permeable membrane", SOLUTION p. 374/375).  None of
             # Wikisource's 29,659 seams has this shape (it writes /s … /e).
             if not breaks and _OPENS_WITH_SMALL.match(processed, end) \
-                    and _closes_small_block(_emitted_tail(out, 20000)):
+                    and _closes_small_block(tail := _emitted_tail(out, 20000)) \
+                    and not _ends_set_right(tail):
                 _drop_emitted_suffix(out, "}}")
                 clean_len -= 2
                 clean_len -= _rstrip_emitted(out)
@@ -308,8 +331,8 @@ def stream_with_keys(
         tail = tail.lstrip(_SEAM_WS)
         if strip_nop and tail.startswith(PARAGRAPH_ENDS_WITH_PAGE):
             tail = tail[len(PARAGRAPH_ENDS_WITH_PAGE):].lstrip(_SEAM_WS)
-        if strip_small and tail.startswith(_SMALL_OPEN):
-            tail = tail[len(_SMALL_OPEN):]
+        if strip_small:
+            tail, _ = _strip_small_open(tail)
     out.append(tail)
 
     if len(page_keys) != expected:
