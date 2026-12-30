@@ -41,8 +41,8 @@ function initTypeahead({
   }
 
 
-  function makeSnippet(body, q) {
-    return BritannicaSearch.snippet(body || "", q, 30, 50);
+  function makeSnippet(hit, q) {
+    return BritannicaSearch.snippet(hit.body || "", q, 30, 50, null, hit._words);
   }
 
   function navigateTo(item) {
@@ -103,7 +103,7 @@ function initTypeahead({
         filename: h.filename,
         body_start: h.body_start,
         _kind: h._titleMatches > 0 ? "title" : "fulltext",
-        _snippet: h._titleMatches > 0 ? "" : makeSnippet(h.body || "", q),
+        _snippet: h._titleMatches > 0 ? "" : makeSnippet(h, q),
         _query: q,
       }));
       renderTypeahead(items);

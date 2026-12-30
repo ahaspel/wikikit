@@ -66,6 +66,59 @@
     return n;
   }
 
+  // ── Several words, not side by side ──────────────────────────────────
+  // A query is first a PHRASE.  Where an article has no such phrase, its words
+  // are looked for one by one, unless they were put in quotation marks: those
+  // are the documented way to ask for the exact order, and hold together here
+  // too (`nottage "sir john"`).
+
+  // Words a reader does not search for: neither asked for nor marked, unless
+  // the query is made of nothing else.
+  const MINOR = new Set(("a an and at by for from in into is it of on or the to was with").split(" "));
+  const LETTER = /[\p{L}\p{N}]/u;
+
+  // The terms of a query, folded: {text, prefix}; [] when it is one word or
+  // one quoted phrase, which only the phrase can answer.  The last word may
+  // be unfinished (a reader still typing), so it matches a word's beginning.
+  function terms(q) {
+    const all = [];
+    String(q || "").replace(/[“”]/g, '"').split('"').forEach((part, i) => {
+      if (i % 2) { if (fold(part).trim()) all.push({ text: fold(part).trim(), quoted: true }); return; }
+      for (const w of fold(part).split(/[^\p{L}\p{N}]+/u)) if (w) all.push({ text: w });
+    });
+    if (all.length < 2) return [];
+    const last = all[all.length - 1];
+    last.prefix = !last.quoted;
+    const major = all.filter(t => t.quoted || !MINOR.has(t.text));
+    const seen = new Set();
+    return (major.length ? major : all).filter(t => !seen.has(t.text) && seen.add(t.text));
+  }
+
+  // Where a term stands in folded text, whole words only.
+  function termPlaces(plain, t, from, once) {
+    const out = [];
+    for (let i = plain.indexOf(t.text, from || 0); i !== -1; i = plain.indexOf(t.text, i + t.text.length)) {
+      const end = i + t.text.length;
+      if (i && LETTER.test(plain[i - 1])) continue;
+      if (!t.prefix && end < plain.length && LETTER.test(plain[end])) continue;
+      out.push([i, end]);
+      if (once) break;
+    }
+    return out;
+  }
+  function holdsAll(text, ts) {
+    const plain = fold(text);
+    return ts.length > 0 && ts.every(t => termPlaces(plain, t, 0, true).length > 0);
+  }
+
+  // How a hit answers the query: "phrase", "words", or null (the server's
+  // guesses at a misspelling, which nothing on the page could show).
+  function answers(hit, q) {
+    if (ftCountMatches(hit.body, q) > 0 || ftCountMatches(hit.title, q) > 0 || knownAs(hit, q)) return "phrase";
+    const names = (hit.known_as || []).map(k => k.name).join(" \n ");
+    return holdsAll([hit.title, names, hit.body].join(" \n "), terms(q)) ? "words" : null;
+  }
+
   // The name a reader knows the article by, when the query is nearer that than
   // the title the book prints: "Livy" for LIVIUS, and the part that is he.
   function knownAs(hit, q) {
@@ -87,11 +140,17 @@
   }
 
   // Rank a set of Meilisearch hits into THE order both views show: title-match
-  // tier (exact→first-word→word→prefix→substring→body-only), then more body
-  // matches, then alpha.  Pure function of the hits, so the dropdown and the page
-  // — which slice the same list — cannot differ.
+  // tier (exact→first-word→word→prefix→substring→all the words→body-only), then
+  // more body matches, then alpha; then the articles that hold the words but not
+  // the phrase, in the server's order (its words nearest together first).  Pure
+  // function of the hits, so the dropdown and the page — which slice the same
+  // list — cannot differ.
+  const TITLE_WORDS = 4.5, BODY_WORDS = 6;
   function rankHits(hits, q) {
-    for (const h of (hits || [])) {
+    const ts = terms(q);
+    (hits || []).forEach((h, i) => {
+      h._order = i;
+      h._words = answers(h, q) === "words";
       h._titleRank = titleRank(h.title, q);
       h._titleMatches = ftCountMatches(h.title, q);
       h._knownAs = knownAs(h, q);
@@ -100,10 +159,15 @@
         h._titleMatches = Math.max(1, h._titleMatches);
       }
       h._bodyMatches = ftCountMatches(h.body, q);
+      if (h._titleRank > TITLE_WORDS && holdsAll(h.title, ts)) {
+        h._titleRank = TITLE_WORDS;
+        h._titleMatches = 1;
+      } else if (h._words) h._titleRank = BODY_WORDS;
       h._matchCount = h._titleMatches + h._bodyMatches;
-    }
+    });
     (hits || []).sort((a, b) =>
       (a._titleRank - b._titleRank)
+      || (a._titleRank === BODY_WORDS ? a._order - b._order : 0)
       || ((b._bodyMatches || 0) - (a._bodyMatches || 0))
       || (a.title || "").localeCompare(b.title || ""));
     return hits || [];
@@ -112,8 +176,9 @@
   // WHERE q occurs in text, compared as `fold` compares: [start, end) pairs in
   // the text as printed, so "aeneas" finds the six letters of "Æneas" and a
   // page can mark them.  The one matcher every snippet and highlight uses.
+  // With `words`, where its words stand (`terms`), each with its term's number.
   const folded = new Map();                  // a character's fold, once each
-  function findMatches(text, q) {
+  function findMatches(text, q, words) {
     text = String(text || "");
     const qf = fold(q).trim();
     if (!qf) return [];
@@ -131,6 +196,13 @@
       i = after;
     }
     const found = [];
+    if (words) {
+      terms(q).forEach((t, k) => {
+        for (const [a, b] of termPlaces(plain, t)) found.push([starts[a], ends[b - 1], k]);
+      });
+      found.sort((a, b) => a[0] - b[0] || b[1] - a[1]);
+      return found.filter((m, i) => !i || m[0] >= found[i - 1][1]);
+    }
     for (let i = plain.indexOf(qf); i !== -1; i = plain.indexOf(qf, i + qf.length)) {
       const start = starts[i], end = ends[i + qf.length - 1];
       // two letters of one ligature are one place in the text
@@ -146,24 +218,74 @@
 
   // The text as HTML with every match marked.
   function markMatches(text, q) {
+    return markPlaces(text, findMatches(text, q));
+  }
+  function markPlaces(text, places) {
     let html = "", at = 0;
-    for (const [start, end] of findMatches(text, q)) {
+    for (const [start, end] of places) {
       html += escapeText(text.slice(at, start)) + `<mark>${escapeText(text.slice(start, end))}</mark>`;
       at = end;
     }
     return html + escapeText(text.slice(at));
   }
 
-  // The words around one match (the first, unless given), marked.
-  function snippet(text, q, before, after, match) {
+  // The shortest stretch of the text holding every one of the words it has:
+  // one match of each.
+  function nearest(found) {
+    const need = new Set(found.map(m => m[2])).size, last = new Map();
+    let best = null;
+    for (const m of found) {
+      last.set(m[2], m);
+      if (last.size < need) continue;
+      const got = [...last.values()], from = Math.min(...got.map(x => x[0]));
+      if (!best || m[1] - from < best.size) best = { size: m[1] - from, got: got };
+    }
+    return best ? best.got.sort((a, b) => a[0] - b[0]) : [];
+  }
+
+  // [from, to) around a match, with so many letters either side, cut at a space
+  // so no word is halved.
+  function around(text, m, before, after) {
+    let from = Math.max(0, m[0] - before), to = Math.min(text.length, m[1] + after);
+    if (from > 0 && !/\s/.test(text[from - 1])) {
+      const gap = text.slice(from, m[0]).search(/\s/);
+      from = gap < 0 ? m[0] : from + gap + 1;
+    }
+    if (to < text.length && !/\s/.test(text[to])) {
+      const tail = text.slice(m[1], to).match(/^[\s\S]*(?=\s)/);
+      to = tail ? m[1] + tail[0].length : m[1];
+    }
+    return [from, to];
+  }
+
+  // The words where they stand nearest together, each with a few words around
+  // it, the gaps between marked with an ellipsis.
+  function wordsSnippet(text, q, before, after) {
+    const parts = [], found = findMatches(text, q, true);
+    for (const m of nearest(found)) {
+      const [from, to] = around(text, m, before, after);
+      const p = parts[parts.length - 1];
+      if (p && m[0] - p[2] <= before + after) { p[1] = to; p[2] = m[1]; }
+      else parts.push([from, to, m[1]]);
+    }
+    return parts.map(([from, to], i) => (from > 0 && !i ? "\u2026" : "")
+      + markPlaces(text.slice(from, to), found.filter(m => m[0] >= from && m[1] <= to)
+        .map(m => [m[0] - from, m[1] - from]))
+      + (to < text.length ? "\u2026" : "")).join(" ");
+  }
+
+  // The words around one match (the first, unless given), marked; with
+  // `words`, around the query's words where they stand nearest together.
+  function snippet(text, q, before, after, match, words) {
+    if (words) return wordsSnippet(String(text || ""), q, before, after);
     const m = match || findMatches(text, q)[0];
     if (!m) return "";
-    const start = Math.max(0, m[0] - before), end = Math.min(text.length, m[1] + after);
+    const [start, end] = around(text, m, before, after);
     return (start > 0 ? "\u2026" : "") + markMatches(text.slice(start, end), q)
       + (end < text.length ? "\u2026" : "");
   }
 
-  window.BritannicaSearch = { fold, titleRank, ftCountMatches, rankHits,
+  window.BritannicaSearch = { fold, titleRank, ftCountMatches, terms, answers, rankHits,
     hitTitle, hitAnchor, findMatches, markMatches, snippet };
 
   function createSearchClient(meiliUrl, meiliKey) {
@@ -211,11 +333,13 @@
           });
         const data = await resp.json();
         return (data.hits || [])
-          // The substring gate only applies to a TEXT query — a bare by:Name
+          // The gate only applies to a TEXT query — a bare by:Name
           // has no q, and its match lives in the contributors field.
-          .filter(h => !q
-            || ftCountMatches(h.body, q) > 0 || ftCountMatches(h.title, q) > 0
-            || knownAs(h, q))
+          .filter(h => {
+            const how = q ? answers(h, q) : "phrase";
+            h._words = how === "words";
+            return how !== null;
+          })
           .filter(h => !by || fold(h.contributors || "").includes(fold(by)))
           .filter(h => !excludeFilenames.has(h.filename));
     }

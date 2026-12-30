@@ -333,7 +333,8 @@
 @@end@@@@if contributors@@        <code>by:@@contributor_example@@</code> — filter by contributor<br>
 @@end@@@@if plates@@        <code>type:plate</code> — only plate pages<br>
 @@end@@        <code>-word</code> — exclude results containing word<br>
-        <code>"battle of hastings"</code> — match words in exact order
+        <code>battle hastings</code> — articles holding all the words, those with the exact phrase first<br>
+        <code>"battle of hastings"</code> — only the words in that exact order
       </div>
 
       <div style="border-top: 1px solid var(--border); margin: 12px 0 4px;"></div>
@@ -586,8 +587,14 @@
     // reading order, of the FIRST match inside its paragraph: clicking it
     // forwards to viewer.html?q=…&match=<matchIdx>, so the reader lands on
     // that very highlight.
-    function ftExtractOccurrences(body, query, max) {
+    // An article holding the query's words apart (`words`) shows them once,
+    // where they stand nearest together.
+    function ftExtractOccurrences(body, query, max, words) {
       if (!body || !query) return { items: [], total: 0 };
+      if (words) {
+        const html = BritannicaSearch.snippet(body, query, 30, 30, null, true);
+        return { items: html ? [{ html, matchIdx: 1 }] : [], total: html ? 1 : 0 };
+      }
       const paras = body.split(/\n+/).map(s => s.trim()).filter(Boolean);
       const CTX = 50;
       const items = [];
@@ -677,14 +684,15 @@
           // The quotes in a phrase query are delimiters — the occurrence
           // extractor and the viewer's in-article highlight both match the
           // PHRASE, never the literal quote characters.
-          const phrase = parsed.query.replace(/["“”]/g, "");
+          // The words apart keep their quotes: which belong together matters.
+          const phrase = hit._words ? parsed.query : parsed.query.replace(/["“”]/g, "");
           const occ = titleHit
             ? { items: [], total: 0 }
-            : ftExtractOccurrences(hit.body || "", phrase, MAX_OCC);
+            : ftExtractOccurrences(hit.body || "", phrase, MAX_OCC, hit._words);
           const count = hit._matchCount;
           const countBadge = (!titleHit && count > 0)
             ? ` <span class="ft-count">${count} match${count === 1 ? "" : "es"}</span>`
-            : "";
+            : (!titleHit && hit._words ? ` <span class="ft-count">all the words</span>` : "");
           let occHtml = "";
           if (occ.items.length) {
             const url = viewerUrl(hit.filename);

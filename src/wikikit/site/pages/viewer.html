@@ -2232,6 +2232,9 @@
     const matchListEl = document.getElementById("matchList");
     let currentMatchIdx = -1;
 
+    // The query's words were marked one by one, the phrase not being here.
+    let searchedByWord = false;
+
     function buildMatchList() {
       const matches = document.querySelectorAll(".body-text .search-highlight");
       matchListEl.innerHTML = "";
@@ -2249,7 +2252,7 @@
 
         const fullText = parent.textContent || "";
         const query = articleSearchInput.value.trim();
-        const snippetHtml = BritannicaSearch.snippet(fullText, query, 50, 50);
+        const snippetHtml = BritannicaSearch.snippet(fullText, query, 50, 50, null, searchedByWord);
 
         const item = document.createElement("div");
         item.className = "match-item";
@@ -2334,7 +2337,7 @@
       function highlightNode(node) {
         if (node.nodeType === 3) {
           const text = node.textContent;
-          const found = BritannicaSearch.findMatches(text, query);
+          const found = BritannicaSearch.findMatches(text, query, searchedByWord);
           if (found.length) {
             const marked = document.createDocumentFragment();
             let at = 0;
@@ -2354,7 +2357,13 @@
         }
       }
 
+      searchedByWord = false;
       highlightNode(bodyEl);
+      if (!bodyEl.querySelector(".search-highlight")
+          && BritannicaSearch.answers({ body: bodyEl.textContent }, query) === "words") {
+        searchedByWord = true;
+        highlightNode(bodyEl);
+      }
       buildMatchList();
       currentMatchIdx = -1;
       // Show count and list but don't scroll — let the user pick a match
@@ -2466,8 +2475,8 @@
       let lastQuery = "";
       let lastTitleHits = [];
 
-      function makeSnippet(body, q) {
-        return BritannicaSearch.snippet(body || "", q, 30, 50);
+      function makeSnippet(hit, q) {
+        return BritannicaSearch.snippet(hit.body || "", q, 30, 50, null, hit._words);
       }
 
       async function runFulltext(q, myToken) {
@@ -2483,7 +2492,7 @@
               title: h.title,
               filename: h.filename,
               _kind: "fulltext",
-              _snippet: makeSnippet(h.body || "", q),
+              _snippet: makeSnippet(h, q),
               _query: q,
             }))
             .slice(0, 8);
