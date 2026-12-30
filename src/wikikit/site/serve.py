@@ -37,7 +37,9 @@ Two jobs in one server:
                                 (clients always send the production key)
 
    Anything else, and anything outside the root, is served relative to the
-   book's repository (dev conveniences like /data/derived/… still work).
+   book's repository (dev conveniences like /data/derived/… still work) —
+   except a hidden file or folder (.env holds keys, .git the history), which is
+   a 404.  The server answers this machine only.
 """
 from __future__ import annotations
 
@@ -60,6 +62,10 @@ from wikikit.site.build import NO_PAGE, page
 # The Greek face's fonts, typed as deploy.sh uploads them (not every Python's
 # table knows the suffix).
 mimetypes.add_type("font/woff2", ".woff2")
+
+#: This machine only: on every address, anyone on the network could read the
+#: book's folder.
+HOST = "127.0.0.1"
 
 MEILI = "http://127.0.0.1:7700"
 #: The key the LOCAL Meilisearch was started with — one instance serves every
@@ -251,6 +257,18 @@ class Handler(http.server.SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(msg)
 
+    def send_head(self):
+        """No hidden file or folder is served, by any spelling of its name: the
+        path is asked of the disk, which knows a short name (ENV~1) for what
+        it is."""
+        root = book_root().resolve()
+        for path in (Path(self.translate_path(self.path)), Path(self.translate_path(self.path)).resolve()):
+            parts = path.relative_to(root).parts if path.is_relative_to(root) else path.parts
+            if any(part.startswith(".") for part in parts):
+                self.send_error(404)
+                return None
+        return super().send_head()
+
     # ── verbs ────────────────────────────────────────────────────────────
     def do_GET(self):
         search = self._search_api()
@@ -301,7 +319,7 @@ def serve(port: int) -> None:
             f"on :{port}{corpus.root}/ (production-shaped URLs)\n", encoding="utf-8")
     except Exception:
         pass
-    with Server(("", port), Handler) as httpd:
+    with Server((HOST, port), Handler) as httpd:
         httpd.serve_forever()
 
 
