@@ -462,7 +462,7 @@ function headHtml(src) {
 function paint() {
   const pg = page(); if (!pg) return;
   const { head, text } = current();
-  const { html, leaks } = DeskRender.render(text, state.desk.table, pg.figures);
+  const { html, leaks } = DeskRender.render(sensesApart(text), state.desk.table, pg.figures);
   let out = html;
   const tokens = [...new Set(leaks.filter(l => !l.includes(" ")))];
   for (const l of tokens) out = out.split(escapeHtml(l)).join(`<span class="leak" title="Not in the markup the edition renders">${escapeHtml(l)}</span>`);
@@ -478,16 +478,29 @@ function paint() {
   markedLetters(box);
   paintIssues(pg, leaks);
 }
+/* A numbered sense opens a line, one line break before it or two: the book's
+   rules set the blank line when the page is saved into it, and the desk shows
+   it so at once (alaemmle, 2026-12-31).  Not inside a template, a poem or a
+   table, whose lines are their own. */
+function sensesApart(text) {
+  if (!state.site.sense_number) return text;
+  const line = new RegExp("(?<=[^\\n])[ \\t]*\\n(?='''" + state.site.sense_number + "''')", "g");
+  return text.replace(line, (m, at) => {
+    const n = s => text.slice(0, at).split(s).length;
+    return n("{{") > n("}}") || n("<poem>") > n("</poem>") || n("\n{|") > n("\n|}") ? m : "\n\n";
+  });
+}
 /* An entry is a paragraph opening with its headword in bold; a sense opens
    with its number in bold, which is no headword (the book's
-   own pattern, `DeskBook.sense_number`, sent in site.json).  Each entry is marked to hang. */
+   own pattern, `DeskBook.sense_number`, sent in site.json).  Each entry is marked to hang, each sense to
+   follow the one before without a gap. */
 function entries(box) {
   if (!state.site.sense_number) return;
   const sense = new RegExp("^(?:" + state.site.sense_number + ")$");
   for (const p of box.querySelectorAll(":scope > p")) {
     let first = p.firstChild;
     while (first && first.nodeType === Node.TEXT_NODE && !first.data.trim()) first = first.nextSibling;
-    if (first && first.nodeName === "B" && !sense.test(first.textContent.trim())) p.classList.add("entry");
+    if (first && first.nodeName === "B") p.classList.add(sense.test(first.textContent.trim()) ? "sense" : "entry");
   }
 }
 /* A paragraph holding small type in its line: everything in it that is not
