@@ -50,6 +50,11 @@ def test_waiting_leaves_out_front_matter_blank_leaves_and_what_is_proofread(tmp_
     assert desk_site.waiting(_book(tmp_path), "me") == [(1, 3), (1, 6), (1, 7)]
 
 
+def test_reserved_pages_stay_off_the_trusted_desk(tmp_path, pages):
+    (tmp_path / "desk/volunteers.json").write_text('{"pages":["1:3","1:7-8"]}', encoding="utf-8")
+    assert desk_site.waiting(_book(tmp_path), "me") == [(1, 6)]
+
+
 def test_pages_given_away_wait_for_the_one_they_are_given_to(tmp_path, pages, capsys):
     desk_site.give("you", desk_site.named_pages(["1:3-4", "1:6", "1:99"]))
     book = _book(tmp_path)

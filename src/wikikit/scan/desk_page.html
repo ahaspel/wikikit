@@ -44,6 +44,7 @@ header.top h1 { margin: 0; font: 700 1.5rem/1.15 var(--ui); letter-spacing: .01e
 select, button, textarea, input { font: inherit; color: inherit; }
 .bar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
 .bar label { font-weight: 500; }
+.bar[hidden] { display: none; }
 select, input[type=text] { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; }
 .btn { border: 1px solid var(--line); background: var(--panel); border-radius: 6px; padding: 6px 12px; cursor: pointer; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
@@ -640,13 +641,14 @@ function refreshProgress() {
 function refreshState() {
   const pg = page();
   if (!pg) { refreshProgress(); return; }
-  const writable = state.canPush && !state.busy;
+  const submitted = state.site.volunteer && volunteerDesk.job?.phase === "submitted";
+  const writable = state.canPush && !state.busy && !submitted && !(state.site.volunteer && volunteerDesk.job?.phase === "sending");
   $("#text").readOnly = !writable; $("#headInput").readOnly = !writable;
   const dirty = isDirty(pg), s = state.inbox[pg.id];
   const st = !state.canPush ? "readonly" : dirty ? "dirty" : isChecked(pg) ? "checked" : s ? "edited" : "unchecked";
   const chip = $("#chip");
   chip.dataset.s = st;
-  chip.textContent = { readonly: "sign in to save", dirty: "unsaved", checked: s ? "checked, not sent yet" : "page checked",
+  chip.textContent = submitted ? "submitted for review" : { readonly: "sign in to save", dirty: "unsaved", checked: s ? "checked, not sent yet" : "page checked",
                        edited: "saved, not checked", unchecked: "not checked" }[st];
   $("#desk").dataset.state = st;
   $("#saveBtn").disabled = !writable || !dirty;
@@ -655,6 +657,7 @@ function refreshState() {
   $("#revertBtn").disabled = !writable || (cur.text === pg.text && cur.head === pg.head);
   $("#sendBtn").hidden = !state.canPush;
   $("#sendBtn").disabled = state.busy;
+  if (state.site.volunteer && state.canPush) volunteerDesk.refresh(state);
   $("#by").textContent = s && s.row.updated_at ? `Saved ${new Date(s.row.updated_at).toLocaleString()}` : "";
   refreshPicker(); refreshProgress();
 }
@@ -689,7 +692,8 @@ async function save(check) {
                 owner: state.site.person, updated_by: state.login, updated_at: at };
   state.busy = true; refreshState(); setStatus("Saving…", "");
   try {
-    const res = await writeFile(`desk/inbox/${pg.id}.json`, row,
+    const res = state.site.volunteer ? await volunteerDesk.save(pg.id, row) :
+      await writeFile(`desk/inbox/${pg.id}.json`, row,
       `desk: ${pg.label} ${check ? "checked" : "saved"} (${state.login})`, (state.inbox[pg.id] || {}).sha);
     state.inbox[pg.id] = { row, sha: res.content.sha };
     delete state.drafts[pg.id];
@@ -710,7 +714,13 @@ function advance(from) {
   const pages = state.desk.pages, i = pages.indexOf(from);
   const next = pages.slice(i + 1).find(p => !isChecked(p)) || pages.slice(0, i).find(p => !isChecked(p));
   if (!next) {
-    setStatus("Saved, and the page is marked checked. Every page is checked: press Send checked pages and get more.", "");
+    if (state.site.volunteer) {
+      setStatus(volunteerDesk.job.canExtend
+        ? "Page checked. Get another page or submit your work for review."
+        : "All pages checked. Submit your work for review.", "");
+    } else {
+      setStatus("Saved, and the page is marked checked. Every page is checked: press Send checked pages and get more.", "");
+    }
     return;
   }
   $("#pagePick").value = next.id; showPage();
@@ -894,6 +904,25 @@ async function chooseVolume() {
    this desk, and site.json then names this send.  Asked once to confirm. */
 async function send() {
   const b = $("#sendBtn");
+  if (state.site.volunteer) {
+    const saved = state.desk.pages.filter(pg => state.inbox[pg.id]);
+    if (state.busy || !saved.length || volunteerDesk.job.phase === "submitted") return;
+    const changed = saved.find(isDirty);
+    if (changed) {
+      $("#pagePick").value = changed.id;
+      showPage();
+      setStatus("This saved page has newer edits. Save or undo them before submitting.", "warn");
+      return;
+    }
+    const labels = saved.map(pg => pg.label).join("\n");
+    if (!confirm("Submit all saved pages for editorial review?\n\n" + labels +
+      "\n\nSubmitting marks these pages as checked. Your GitHub name and corrections will be public. Unsaved pages stay on the desk.")) return;
+    state.busy = true; refreshState();
+    try { await volunteerDesk.submit(); }
+    catch (e) { setStatus(e.message, "warn"); }
+    finally { state.busy = false; refreshState(); }
+    return;
+  }
   if (state.desk.pages.some(isDirty)) { setStatus("Save or undo your unsaved edits first.", "warn"); return; }
   const n = Object.values(state.inbox).filter(s => s.row.status === "checked").length;
   if (!confirm(`Send ${n} checked page${n === 1 ? "" : "s"} into the book, and rebuild the desk with your next pages?\n\nIt takes a few minutes; the desk reloads itself when it is ready.`)) return;
@@ -957,8 +986,9 @@ async function start() {
     const v = Date.now();
     state.site = await (await fetch(`site.json?v=${v}`, { cache: "no-store" })).json();
     state.desk = await (await fetch(`desk.json?v=${v}`, { cache: "no-store" })).json();
+    if (state.site.volunteer) await volunteerDesk.load(state);
   } catch (e) {
-    setStatus("Could not load the desk's pages. Reload the page.", "warn");
+    setStatus(state.site?.volunteer ? e.message : "Could not load the desk's pages. Reload the page.", "warn");
     return;
   }
   document.title = `@@NAME@@ Proofreading Desk — ${state.site.person}`;
@@ -978,7 +1008,7 @@ async function start() {
   $("#sendBtn").addEventListener("click", send);
   buildVolumes();
   $("#volPick").addEventListener("change", chooseVolume);
-  $("#signOut").addEventListener("click", signOut);
+  $("#signOut").addEventListener("click", state.site.volunteer ? volunteerDesk.logout : signOut);
   $("#tokenSave").addEventListener("click", async () => {
     const t = $("#tokenInput").value.trim(); if (!t) return;
     $("#tokenInput").value = "";
@@ -1031,6 +1061,10 @@ async function start() {
     if (state.desk.pages.some(isDirty)) { e.preventDefault(); e.returnValue = ""; }
   });
   buildPalette();
+  if (state.site.volunteer) {
+    showPage();
+    return;
+  }
   let token = null;
   try { token = localStorage.getItem(TOKEN_KEY); } catch (e) {}
   if (!token || !(await signIn(token))) $("#signin").hidden = false;

@@ -47,7 +47,7 @@ DISTRIBUTION = "E24BJKH0IB4I6"
 SEARCH_ORIGIN_ID = "meilisearch"
 DISK_GB = 50
 INSTANCE_TYPE = "t3.large"     # 8 GB: EB1911, the DNB, the Century, and room (2026-10-04)
-SSH_KEY = "D:/work/web/cloudinstall/britannica11.pem"
+SSH_KEY = "C:/Users/aaron/.ssh/britannica11.pem"
 
 ec2 = boto3.client("ec2", region_name=REGION)
 r53 = boto3.client("route53")

@@ -117,7 +117,9 @@ def waiting(book: DeskBook, who: str) -> list[tuple[int, int]]:
     """`who`'s pages not yet proofread, in the book's order, from the first
     page of the text on.  A leaf without text (level 0) has nothing to
     proofread."""
-    return [k for k in _pages() if k[1] >= book.starts.get(k[0], 1)
+    pool = PEOPLE.with_name("volunteers.json")
+    reserved = named_pages(json.loads(pool.read_text(encoding="utf-8"))["pages"]) if pool.exists() else set()
+    return [k for k in _pages() if k not in reserved and k[1] >= book.starts.get(k[0], 1)
             and (p := supplied.read(*k)) and supplied.owner(p) == who and 0 < supplied.level(p) < 3]
 
 

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Volunteer · The Reference Room</title>
+<link rel="stylesheet" href="room.css">
+<link rel="icon" href="assets/book.svg">
+<style>
+main{max-width:730px;margin:32px auto}
+header{margin-top:24px}
+header a{display:block;text-decoration:none}
+header h1{font-size:clamp(40px,7vw,72px)}
+p{margin:15px 0}
+#account,#notice{text-align:center;color:var(--red)}
+#receipts p{border-block:1px solid var(--line);padding:14px;text-align:center;background:#f1e9d9}
+#receipts a{display:block;margin-top:5px}
+#books h2{line-height:1.6;letter-spacing:.08em;text-align:center}
+#books h2:before,#books h2:after{min-width:20px}
+#books section{text-align:center}
+#books button,#account button:first-child{background:var(--red);color:white;padding:9px 18px;margin:4px}
+#books button+button{background:none;color:var(--red);text-decoration:underline}
+button:disabled{opacity:.6}
+details{margin:20px auto}
+</style>
+<script defer src="volunteer.js?v=saved"></script>
+<header>
+<a href="/"><img src="assets/book.svg" width="90" height="54" alt=""><br>The Reference Room</a>
+<h1>Help proofread a book</h1>
+</header>
+<main>
+<p>Choose a book and compare a page of the original with our transcription.
+Correct the text where the two differ, keeping the author’s spelling and punctuation.
+A large screen helps. All you need is a GitHub account.</p>
+<p>Every volunteer will be acknowledged in the book’s <i>About</i> essay.</p>
+<div id="account"></div>
+<div id="receipts" role="status"></div>
+<p id="notice" role="status" tabindex="-1">Checking available pages…</p>
+<div id="books"></div>
+<noscript>Please enable JavaScript to load the proofreading desks.</noscript>
+<details open><summary>What happens to my corrections?</summary>
+<p>After saving, choose <b>Get another page</b> to keep going. Select a saved page to revisit it. <b>Submit for review</b> marks all saved pages as checked and sends them together, up to five at a time. Pages you haven’t saved stay on the desk. You can keep working while an editor reviews your submission.</p>
+<p>Save a draft and return to it from this page with the same GitHub account. We reserve your pages for seven days after your last save. You can also release them here.</p>
+<p>When you submit, your GitHub username and corrections appear in a public pull request in the book’s repository. An editor checks the changes before incorporating them. You can follow the review here.</p>
+<p>Sign in with GitHub on github.com. You don’t need to install an app, create a token or grant us access to your repositories.</p>
+</details>
+</main>
+<footer><a href="/">Return to the library</a></footer>
+</html>
