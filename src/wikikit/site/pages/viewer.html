@@ -2214,8 +2214,15 @@
         if (q) {
           articleSearchInput.value = q;
           runArticleSearch();
-          const matches = document.querySelectorAll(".body-text .search-highlight");
-          if (matches.length) {
+          const matches = [...document.querySelectorAll(".search-highlight")];
+          // a result found in a footnote names it (#fn-3): its own match, or,
+          // with none to mark there, the note as the address leads to it
+          const note = /^#fn-\d+$/.test(window.location.hash)
+            && document.getElementById(window.location.hash.slice(1));
+          if (note) {
+            currentMatchIdx = matches.findIndex(m => note.contains(m));
+            if (currentMatchIdx >= 0) updateMatchNav();
+          } else if (matches.length) {
             const n = Math.min(Math.max(1, matchParam || 1), matches.length);
             currentMatchIdx = n - 1;
             updateMatchNav();
@@ -2236,7 +2243,7 @@
     let searchedByWord = false;
 
     function buildMatchList() {
-      const matches = document.querySelectorAll(".body-text .search-highlight");
+      const matches = document.querySelectorAll(".search-highlight");
       matchListEl.innerHTML = "";
       if (matches.length === 0) {
         matchListEl.style.display = "none";
@@ -2266,7 +2273,7 @@
     }
 
     function updateMatchNav() {
-      const matches = document.querySelectorAll(".body-text .search-highlight");
+      const matches = document.querySelectorAll(".search-highlight");
       const total = matches.length;
       if (total === 0) {
         matchCountEl.textContent = "No matches";
@@ -2302,7 +2309,7 @@
     }
 
     function goToMatch(delta) {
-      const matches = document.querySelectorAll(".body-text .search-highlight");
+      const matches = document.querySelectorAll(".search-highlight");
       if (!matches.length) return;
       currentMatchIdx = (currentMatchIdx + delta + matches.length) % matches.length;
       updateMatchNav();
@@ -2314,14 +2321,16 @@
     function runArticleSearch() {
       const query = articleSearchInput.value.trim();
       lastSearchedQuery = query;
+      // the text and the notes at its foot, which are set after it
       const bodyEl = document.querySelector(".body-text");
       if (!bodyEl) return;
+      const parts = [bodyEl, ...[...document.querySelectorAll(".footnotes")].filter(n => !bodyEl.contains(n))];
 
       // Remove existing highlights
-      bodyEl.querySelectorAll(".search-highlight").forEach(el => {
+      document.querySelectorAll(".search-highlight").forEach(el => {
         el.replaceWith(el.textContent);
       });
-      bodyEl.normalize();
+      parts.forEach(part => part.normalize());
 
       if (!query) {
         matchCountEl.textContent = "";
@@ -2358,16 +2367,16 @@
       }
 
       searchedByWord = false;
-      highlightNode(bodyEl);
-      if (!bodyEl.querySelector(".search-highlight")
-          && BritannicaSearch.answers({ body: bodyEl.textContent }, query) === "words") {
+      parts.forEach(highlightNode);
+      if (!document.querySelector(".search-highlight")
+          && BritannicaSearch.answers({ body: parts.map(part => part.textContent).join("\n") }, query) === "words") {
         searchedByWord = true;
-        highlightNode(bodyEl);
+        parts.forEach(highlightNode);
       }
       buildMatchList();
       currentMatchIdx = -1;
       // Show count and list but don't scroll — let the user pick a match
-      const total = document.querySelectorAll(".body-text .search-highlight").length;
+      const total = document.querySelectorAll(".search-highlight").length;
       matchCountEl.textContent = total ? `${total} match${total !== 1 ? "es" : ""}` : "No matches";
       prevBtn.style.display = total ? "" : "none";
       nextBtn.style.display = total ? "" : "none";
@@ -2382,7 +2391,7 @@
           runArticleSearch();
           return;
         }
-        const matches = document.querySelectorAll(".body-text .search-highlight");
+        const matches = document.querySelectorAll(".search-highlight");
         if (matches.length === 0) {
           // First Enter: run the search (no scroll)
           runArticleSearch();
@@ -2476,7 +2485,7 @@
       let lastTitleHits = [];
 
       function makeSnippet(hit, q) {
-        return BritannicaSearch.snippet(hit.body || "", q, 30, 50, null, hit._words);
+        return BritannicaSearch.hitSnippet(hit, q, 30, 50);
       }
 
       async function runFulltext(q, myToken) {
@@ -2494,6 +2503,7 @@
               _kind: "fulltext",
               _snippet: makeSnippet(h, q),
               _query: q,
+              anchor: BritannicaSearch.hitAnchor(h),
             }))
             .slice(0, 8);
           show([...lastTitleHits, ...ftHits]);
@@ -2516,6 +2526,7 @@
           const q = encodeURIComponent(item._query || "");
           url += (url.includes("?") ? "&" : "?") + `q=${q}&match=1`;
         }
+        url += item.anchor || "";
         location.href = url;
       }
 

@@ -12,6 +12,7 @@ import json
 import os
 import re
 import glob
+import html
 import sys
 import urllib.request
 
@@ -70,6 +71,23 @@ def plain_spellings(text):
     return " ".join(sorted(words))
 
 
+_NOTE = re.compile(r'<li id="fn-(\d+)"[^>]*>\s*<a\b[^>]*>[^<]*</a>')
+_BLOCK_TAG = re.compile(r"</?(?:p|div|br|li|ul|ol|table|tr|td|th)\b[^>]*>", re.I)
+
+
+def notes_of(article):
+    """The article's footnotes as text, in order: the first is the page's note
+    1.  Read from the page itself, whose numbers they must keep: a result
+    leads to #fn-N."""
+    _, _, listed = article.get("rendered_html", "").partition('<div class="footnotes">')
+    parts = _NOTE.split(listed.partition("</ol></div>")[0])
+    numbers = [int(n) for n in parts[1::2]]
+    if numbers != list(range(1, len(numbers) + 1)):
+        sys.exit(f"{article['id']}: its notes are not numbered 1, 2, 3 …: {numbers[:12]}")
+    return [" ".join(html.unescape(re.sub(r"</?\w[^>]*>", "", _BLOCK_TAG.sub(" ", p))).split())
+            for p in parts[2::2]]
+
+
 def add_documents(batch):
     """Send one batch; a refused one stops the run, so a short index is never
     reported as a whole one."""
@@ -95,11 +113,11 @@ def main():
     meili_request("POST", "/indexes",
                   {"uid": INDEX_NAME, "primaryKey": "id"})
     meili_request("PATCH", f"/indexes/{INDEX_NAME}/settings", {
-        "searchableAttributes": ["title", "title_plain", "known_as.name", "body", "contributors", "plain"],
+        "searchableAttributes": ["title", "title_plain", "known_as.name", "body", "contributors", "notes", "plain"],
         "displayedAttributes": [
             "id", "title", "article_type", "volume", "page_start",
             "page_end", "body", "body_start", "body_length", "filename",
-            "contributors", "known_as",
+            "contributors", "known_as", "notes",
         ],
         "filterableAttributes": [
             "volume", "article_type", "body_length", "page_start",
@@ -132,6 +150,7 @@ def main():
         # as the `title` field), drops non-prose block markers, keeps inline
         # prose, and collapses links to their display text.
         body = " ".join(markers_to_text(article.get("body", "")).split())
+        notes = notes_of(article)
         words = body.split()
         body_start = (" ".join(words[:10]) + "\u2026"
                        if len(words) > 10 else " ".join(words))
@@ -141,7 +160,8 @@ def main():
             "title": article["title"],
             "title_plain": plain_spellings(article["title"]),
             "known_as": article.get("known_as", []),
-            "plain": plain_spellings(body),
+            "plain": plain_spellings(" ".join([body, *notes])),
+            "notes": notes,
             "article_type": article.get("article_type", "article"),
             "volume": article["volume"],
             "page_start": article["page_start"],

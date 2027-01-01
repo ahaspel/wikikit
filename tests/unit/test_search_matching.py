@@ -116,3 +116,23 @@ def test_a_snippet_halves_no_word():
     assert html == "\u2026the <mark>siege</mark>, <mark>when</mark>\u2026"
     [(_, _, html)] = ranked([("X", "neighbourhood of Trichinopoly afterwards")], "Trichinopoly")
     assert html == "\u2026of <mark>Trichinopoly</mark>\u2026"
+
+
+NOTED = RUN.split("console.log")[0] + """
+const [hits, q] = cases;
+const kept = hits.filter(h => S.answers(h, q));
+console.log(JSON.stringify(S.rankHits(kept, q).map(h =>
+  [h.title, h._words, S.hitAnchor(h), S.hitSnippet(h, q, 8, 8), h._matchCount])));
+"""
+
+
+def test_a_footnote_answers_as_a_footnote():
+    hits = [{"title": "NOTED", "body": "He died.", "notes": ["Errata: read 1649", "curate in charge of Barkby"]},
+            {"title": "BOTH", "body": "a curate in charge here", "notes": ["again curate in charge"]},
+            {"title": "NONE", "body": "a curate", "notes": ["Barkby"]}]
+    assert matched([hits, "curate in charge"], NOTED) == [
+        ["BOTH", False, "", "a <mark>curate in charge</mark> here", 2],
+        ["NOTED", False, "#fn-2", "<i>Note 2:</i> <mark>curate in charge</mark> of…", 1]]
+    # words apart, all in one note; then divided between the text and a note
+    got = matched([hits, "barkby curate"], NOTED)
+    assert [(t, w, a) for t, w, a, *_ in got] == [("NOTED", True, "#fn-2"), ("NONE", True, "#fn-1")]

@@ -42,7 +42,7 @@ function initTypeahead({
 
 
   function makeSnippet(hit, q) {
-    return BritannicaSearch.snippet(hit.body || "", q, 30, 50, null, hit._words);
+    return BritannicaSearch.hitSnippet(hit, q, 30, 50);
   }
 
   function navigateTo(item) {

@@ -589,8 +589,14 @@
     // that very highlight.
     // An article holding the query's words apart (`words`) shows them once,
     // where they stand nearest together.
-    function ftExtractOccurrences(body, query, max, words) {
-      if (!body || !query) return { items: [], total: 0 };
+    // Then the footnotes that hold a match, each under its number (`note`):
+    // the link leads to the note itself.
+    function ftExtractOccurrences(hit, query, max) {
+      const body = hit.body || "", words = hit._words;
+      if (!query) return { items: [], total: 0 };
+      if (hit._note && words) {
+        return { items: [{ html: BritannicaSearch.hitSnippet(hit, query, 30, 30), matchIdx: 1, note: hit._note.number }], total: 1 };
+      }
       if (words) {
         const html = BritannicaSearch.snippet(body, query, 30, 30, null, true);
         return { items: html ? [{ html, matchIdx: 1 }] : [], total: html ? 1 : 0 };
@@ -610,6 +616,14 @@
         }
         runningIdx += found.length;
       }
+      (hit.notes || []).forEach((text, i) => {
+        if (!BritannicaSearch.findMatches(text, query).length) return;
+        totalHitParas++;
+        if (items.length < max) {
+          items.push({ html: `<i>Note ${i + 1}:</i> ` + BritannicaSearch.snippet(text, query, CTX, CTX),
+                       matchIdx: 1, note: i + 1 });
+        }
+      });
       return { items, total: totalHitParas };
     }
 
@@ -688,7 +702,7 @@
           const phrase = hit._words ? parsed.query : parsed.query.replace(/["“”]/g, "");
           const occ = titleHit
             ? { items: [], total: 0 }
-            : ftExtractOccurrences(hit.body || "", phrase, MAX_OCC, hit._words);
+            : ftExtractOccurrences(hit, phrase, MAX_OCC);
           const count = hit._matchCount;
           const countBadge = (!titleHit && count > 0)
             ? ` <span class="ft-count">${count} match${count === 1 ? "" : "es"}</span>`
@@ -698,7 +712,7 @@
             const url = viewerUrl(hit.filename);
             const q = encodeURIComponent(phrase);
             const liHtml = occ.items.map(item => {
-              const href = `${url}${url.includes("?") ? "&" : "?"}q=${q}&match=${item.matchIdx}`;
+              const href = `${url}${url.includes("?") ? "&" : "?"}q=${q}&match=${item.matchIdx}${item.note ? "#fn-" + item.note : ""}`;
               return `<li><a href="${href}" class="ft-occ-link">${item.html}</a></li>`;
             }).join("");
             occHtml = `<ul class="ft-occurrences">${liHtml}</ul>`;
@@ -707,7 +721,7 @@
             }
           }
           return `<div class="result">
-            <div class="result-title"><a href="${viewerUrl(hit.filename)}${BritannicaSearch.hitAnchor(hit)}">${titleEsc}</a>${countBadge}</div>
+            <div class="result-title"><a href="${viewerUrl(hit.filename)}${hit._note ? "" : BritannicaSearch.hitAnchor(hit)}">${titleEsc}</a>${countBadge}</div>
             <div class="result-meta">@@if volumes@@Volume ${hit.volume} \u00b7 @@end@@${pr}</div>
             ${occHtml}
           </div>`;

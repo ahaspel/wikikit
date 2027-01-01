@@ -112,11 +112,29 @@
   }
 
   // How a hit answers the query: "phrase", "words", or null (the server's
-  // guesses at a misspelling, which nothing on the page could show).
+  // guesses at a misspelling, which nothing on the page could show).  Its
+  // footnotes answer as its text does, but say so: `noteOf`.
   function answers(hit, q) {
-    if (ftCountMatches(hit.body, q) > 0 || ftCountMatches(hit.title, q) > 0 || knownAs(hit, q)) return "phrase";
-    const names = (hit.known_as || []).map(k => k.name).join(" \n ");
-    return holdsAll([hit.title, names, hit.body].join(" \n "), terms(q)) ? "words" : null;
+    if (ftCountMatches(hit.body, q) > 0 || ftCountMatches(hit.title, q) > 0 || knownAs(hit, q)
+        || (hit.notes || []).some(n => ftCountMatches(n, q) > 0)) return "phrase";
+    return holdsAll([ownWords(hit), ...(hit.notes || [])].join(" \n "), terms(q)) ? "words" : null;
+  }
+  function ownWords(hit) {
+    return [hit.title, ...(hit.known_as || []).map(k => k.name), hit.body].join(" \n ");
+  }
+
+  // The footnote a hit was found by, when its title and text do not answer the
+  // query as well: {number, text}, the number as the page prints it.
+  function noteOf(hit, q) {
+    const notes = hit.notes || [];
+    if (!notes.length || ftCountMatches(hit.body, q) || ftCountMatches(hit.title, q) || knownAs(hit, q)) return null;
+    let i = notes.findIndex(n => ftCountMatches(n, q) > 0);
+    const ts = terms(q);
+    if (i < 0 && !holdsAll(ownWords(hit), ts)) {
+      i = notes.findIndex(n => holdsAll(n, ts));
+      if (i < 0) i = notes.findIndex(n => ts.some(t => termPlaces(fold(n), t, 0, true).length > 0));
+    }
+    return i < 0 ? null : { number: i + 1, text: notes[i] };
   }
 
   // The name a reader knows the article by, when the query is nearer that than
@@ -136,7 +154,14 @@
     return (hit.title || "") + (hit._knownAs ? ` (${hit._knownAs.name})` : "");
   }
   function hitAnchor(hit) {
+    if (hit._note) return "#fn-" + hit._note.number;
     return hit._knownAs && hit._knownAs.section ? "#section-" + hit._knownAs.section : "";
+  }
+  // What a hit shows under its title: the words around the match, and which
+  // footnote they stand in if they are not the article's own.
+  function hitSnippet(hit, q, before, after) {
+    if (!hit._note) return snippet(hit.body || "", q, before, after, null, hit._words);
+    return `<i>Note ${hit._note.number}:</i> ` + snippet(hit._note.text, q, before, after, null, hit._words);
   }
 
   // Rank a set of Meilisearch hits into THE order both views show: title-match
@@ -154,6 +179,7 @@
       h._titleRank = titleRank(h.title, q);
       h._titleMatches = ftCountMatches(h.title, q);
       h._knownAs = knownAs(h, q);
+      h._note = noteOf(h, q);
       if (h._knownAs) {
         h._titleRank = titleRank(h._knownAs.name, q);
         h._titleMatches = Math.max(1, h._titleMatches);
@@ -163,7 +189,8 @@
         h._titleRank = TITLE_WORDS;
         h._titleMatches = 1;
       } else if (h._words) h._titleRank = BODY_WORDS;
-      h._matchCount = h._titleMatches + h._bodyMatches;
+      h._matchCount = h._titleMatches + h._bodyMatches
+        + (h.notes || []).reduce((n, note) => n + ftCountMatches(note, q), 0);
     });
     (hits || []).sort((a, b) =>
       (a._titleRank - b._titleRank)
@@ -286,7 +313,7 @@
   }
 
   window.BritannicaSearch = { fold, titleRank, ftCountMatches, terms, answers, rankHits,
-    hitTitle, hitAnchor, findMatches, markMatches, snippet };
+    hitTitle, hitAnchor, hitSnippet, findMatches, markMatches, snippet };
 
   function createSearchClient(meiliUrl, meiliKey) {
     async function searchFulltext(q, options) {
@@ -310,7 +337,7 @@
           // Full display set so BOTH views render straight from the hit — no
           // second source needed.
           attributesToRetrieve: ["id", "title", "filename", "body", "body_start",
-            "volume", "page_start", "page_end", "article_type", "contributors", "known_as"],
+            "volume", "page_start", "page_end", "article_type", "contributors", "known_as", "notes"],
         };
         // Plates inherit their parent article's title, so without this filter
         // searching "SHIPBUILDING" returns the main article plus its plate
@@ -338,6 +365,7 @@
           .filter(h => {
             const how = q ? answers(h, q) : "phrase";
             h._words = how === "words";
+            h._note = q ? noteOf(h, q) : null;
             return how !== null;
           })
           .filter(h => !by || fold(h.contributors || "").includes(fold(by)))
