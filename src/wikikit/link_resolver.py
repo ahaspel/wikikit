@@ -169,7 +169,10 @@ def load_section_index() -> dict[str, list]:
 def load_topic_map() -> dict[str, set]:
     """filename -> {top-level category names} off the classified TOC — the
     see-tier's source-topic filter.  Empty when the TOC isn't built yet (every
-    see/cf reference then abstains, the untrusted tier's safe default)."""
+    see/cf reference then abstains, the untrusted tier's safe default), or when
+    the index is ours and not the book's (``Corpus.topics_note``)."""
+    if current_corpus().topics_note:
+        return {}
     try:
         d = json.loads(CLASSIFIED_TOC.read_text(encoding="utf-8"))
     except Exception:

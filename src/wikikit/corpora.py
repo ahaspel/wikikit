@@ -223,9 +223,15 @@ class Corpus:
     transcription_notice: bool = True
     #: Who transcribed it (the TEI edition's credit).
     transcriber: Transcriber = WIKISOURCE
-    #: The book prints a classified index of its articles, which the build turns
-    #: into ``classified_toc.json``: the downloads' topics.  False = no topics.
+    #: The book has a classified index of its articles, which its build writes as
+    #: ``classified_toc.json``: the Topics page, the "In:" line of an article, the
+    #: downloads' topics.  A book of lives writes ``life_dates.json`` beside it.
     topics: bool = False
+    #: The printed index's leaves, as the scans page is asked for them ("" = none).
+    topics_scans: str = ""
+    #: What the Topics page says of an index the book did NOT print ("" = it did).
+    #: The link resolver takes only the book's own classification as evidence.
+    topics_note: str = ""
     #: PLATES — the inserts hook, a classifier and its producer.  ``is_plate``
     #: reads one raw leaf and says whether it is a plate insert (a page that
     #: stands apart from the running text as its own article); ``plate_title``

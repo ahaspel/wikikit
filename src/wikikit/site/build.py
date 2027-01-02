@@ -24,7 +24,8 @@ PAGES = Path(__file__).resolve().parent / "pages"
 #: The book's names a page may ask for — the only tokens `fill` accepts.
 FIELDS = frozenset({"work_name", "edition_label", "monogram", "search_key",
                     "search_index", "analytics_code", "volume_scans_url",
-                    "contributor_example", "root", "text_face", "masthead"})
+                    "contributor_example", "root", "text_face", "masthead",
+                    "topics_scans", "topics_note"})
 
 #: What the engine's pages link to that only the book can supply.
 BOOK_PAGES = frozenset({"home.html", "ancillary.html", "favicon.svg"})
@@ -38,6 +39,9 @@ FACE = "face.css"
 #: The engine pages whose `@@name@@` tokens are filled; any other engine file
 #: (the Greek face's fonts and their licence) is served as it is.
 FILLED = frozenset({".html", ".js"})
+
+#: The engine pages only a book with a topic index serves.
+TOPIC_PAGES = frozenset({"topics.html", "life-dates.js"})
 
 #: The library every book belongs to: a book's own page says `<!-- imprint -->`
 #: where the line is to stand (its home page and its About page).
@@ -67,10 +71,8 @@ def _book_has(name: str) -> bool:
     only what it has: volumes to choose among, contributors, topics, downloads, plates;
     and whether its text face is its own or the engine's (Georgia, Greek in Didot)."""
     corpus = current_corpus()
-    if name in ("topics", "downloads", "own_face", "engine_face"):
+    if name in ("downloads", "own_face", "engine_face"):
         folder = book_root() / corpus.need("site_dir")
-        if name == "topics":
-            return (folder / "topics.html").is_file()
         if name == "downloads":
             return (folder / "download.html").is_file()
         return (folder / FACE).is_file() == (name == "own_face")
@@ -78,6 +80,8 @@ def _book_has(name: str) -> bool:
             "letters": len(corpus.pages) == 1 or corpus.one_alphabet,
             "contributors": corpus.bind_contributors is not None,
             "plates": corpus.is_plate is not None,
+            "topics": corpus.topics, "topics_scans": bool(corpus.topics_scans), "topics_note": bool(corpus.topics_note),
+            "life_dates": corpus.articles_are_people, "other_topics": not corpus.articles_are_people,
             "no_scans": not (book_root() / corpus.derived("scans")).is_dir(),
             "analytics": bool(corpus.analytics_code)}[name]
 
@@ -167,7 +171,8 @@ def fill(text: str, source: str) -> str:
 
 
 def _sources() -> dict[str, Path]:
-    engine = {p.name: p for p in PAGES.iterdir() if p.is_file()}
+    engine = {p.name: p for p in PAGES.iterdir()
+              if p.is_file() and (current_corpus().topics or p.name not in TOPIC_PAGES)}
     folder = book_root() / current_corpus().need("site_dir")
     book = {p.name: p for p in folder.iterdir()
             if p.is_file() and p.suffix in SERVED}

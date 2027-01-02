@@ -43,7 +43,7 @@ FRESH = "no-cache"
 KEPT = "public, max-age=31536000, immutable"
 SHORT = "public, max-age=300, must-revalidate"
 FONT = "public, max-age=2592000"
-LISTS = ("volumes", "scan_map", "printed_pages", "printed_pages_leaf", "classified_toc", "fm_first_content")
+LISTS = ("volumes", "scan_map", "printed_pages", "printed_pages_leaf", "classified_toc", "life_dates", "fm_first_content")
 mimetypes.add_type("font/woff2", ".woff2")
 mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("text/markdown", ".md")
